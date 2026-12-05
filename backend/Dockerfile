@@ -2,7 +2,9 @@
 FROM node:20-alpine AS build
 WORKDIR /app
 COPY package*.json ./
-RUN npm ci
+# npm install (et non npm ci) : le dépôt ne contient pas de package-lock.json,
+# qui doit rester compatible avec le registre npm de la VM de déploiement.
+RUN npm install --no-audit --no-fund
 COPY prisma ./prisma
 COPY tsconfig*.json nest-cli.json ./
 COPY src ./src

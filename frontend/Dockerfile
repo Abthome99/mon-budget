@@ -2,7 +2,8 @@
 FROM node:20-alpine AS build
 WORKDIR /app
 COPY package*.json ./
-RUN npm ci
+# npm install (pas npm ci) : pas de lock file dans le dépôt (cf. Dockerfile backend).
+RUN npm install --no-audit --no-fund
 COPY . .
 ENV BACKEND_URL=http://backend:3001
 RUN npm run build

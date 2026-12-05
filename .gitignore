@@ -1,0 +1,23 @@
+# Dépendances
+node_modules/
+.next/
+dist/
+build/
+
+# Secrets et environnements (ne JAMAIS committer)
+.env
+.env.local
+*.env.production
+nginx/certs/
+
+# Logs et temporaires
+*.log
+npm-debug.log*
+coverage/
+.DS_Store
+tmp/
+
+# Base de données locale
+pgdata/
+*.dump
+*.sql.gz

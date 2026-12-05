@@ -1,0 +1,344 @@
+// =============================================================
+// Mon Budget - Schéma Prisma (PostgreSQL)
+// Cahier des charges v1.0 - section 6 : Modèle de données
+// Contraintes : UUID, montants NUMERIC(15,2) > 0, isolation par utilisateur,
+// index sur user_id / account_id / transaction_date / category_id.
+// =============================================================
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// -----------------------------------------------------------------
+// Utilisateurs + sessions (cookies HttpOnly, RGPD)
+// -----------------------------------------------------------------
+model User {
+  id            String    @id @default(uuid()) @db.Uuid
+  firstName     String    @map("first_name") @db.VarChar(100)
+  lastName      String    @map("last_name") @db.VarChar(100)
+  email         String    @unique @db.VarChar(255) // RGPD : adresse unique + portabilité
+  passwordHash  String    @map("password_hash") @db.VarChar(255) // Argon2id, jamais en clair
+  timezone      String    @default("Europe/Paris")
+  locale        String    @default("fr")
+  emailVerifiedAt   DateTime? @map("email_verified_at")
+  passwordResetToken  String? @map("password_reset_token") @db.VarChar(255)
+  passwordResetExpires DateTime? @map("password_reset_expires")
+  createdAt     DateTime  @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt     DateTime  @updatedAt @map("updated_at") @db.Timestamptz
+  deletedAt     DateTime? @map("deleted_at") // effacement RGPD logique puis purge planifiée
+
+  accounts            Account[]
+  categories          Category[]
+  transactions        Transaction[]
+  budgets             Budget[]
+  savingsGoals        SavingsGoal[]
+  importBatches       ImportBatch[]
+  notifications       Notification[]
+  attachments         Attachment[]
+  auditLogs           AuditLog[]
+
+  @@map("users")
+}
+
+model Session {
+  id        String    @id @default(uuid()) @db.Uuid
+  userId    String    @map("user_id") @db.Uuid
+  tokenHash String    @unique @map("token_hash") @db.VarChar(255) // SHA-256 du cookie de session
+  expiresAt DateTime  @map("expires_at")
+  createdAt DateTime  @default(now()) @map("created_at") @db.Timestamptz
+  user      User      @relation(fields: [userId], references: [id])
+  @@index([userId])
+  @@map("sessions")
+}
+
+// -----------------------------------------------------------------
+// Comptes financiers (RG-001 : solde initial au départ)
+// -----------------------------------------------------------------
+enum AccountType {
+  CURRENT        // compte courant / carte
+  SAVINGS        // livret A / LEP
+  CASH           // espèces
+  SECONDARY      // compte secondaire
+  OTHER
+}
+
+model Account {
+  id             String    @id @default(uuid()) @db.Uuid
+  userId         String    @map("user_id") @db.Uuid
+  name           String    @db.VarChar(100)
+  type           AccountType
+  initialBalance Decimal   @default(0) @map("initial_balance") @db.Decimal(15, 2)
+  currency       String    @default("EUR") @db.Char(3) // RG-011 : V1 en EUR uniquement
+  description    String?   @db.Text
+  openedAt       DateTime? @map("opened_at") @db.Date
+  archivedAt     DateTime? @map("archived_at")
+  createdAt      DateTime  @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt      DateTime  @updatedAt @map("updated_at") @db.Timestamptz
+
+  user         User            @relation(fields: [userId], references: [id], onDelete: Cascade)
+  transactions Transaction[]
+
+  @@index([userId])
+  @@map("accounts")
+}
+
+// -----------------------------------------------------------------
+// Catégories personnalisables (4.5 : archiver, jamais supprimer avec historique)
+// -----------------------------------------------------------------
+enum CategoryType {
+  EXPENSE
+  INCOME
+}
+
+model Category {
+  id        String       @id @default(uuid()) @db.Uuid
+  userId    String       @map("user_id") @db.Uuid
+  name      String       @db.VarChar(100)
+  type      CategoryType
+  color     String       @default("#64748B")
+  icon      String       @default("tag")
+  isDefault Boolean      @default(false) @map("is_default") // catégories fournies par défaut
+  archivedAt DateTime?   @map("archived_at")
+  createdAt DateTime     @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt DateTime     @updatedAt @map("updated_at") @db.Timestamptz
+
+  user         User            @relation(fields: [userId], references: [id], onDelete: Cascade)
+  transactions Transaction[]
+  budgets      Budget[]
+
+  @@unique([userId, name, type])
+  @@index([userId])
+  @@map("categories")
+}
+
+// -----------------------------------------------------------------
+// Transactions (section 6 : spécification détaillée)
+// RG-002/003/004 : revenus +, dépenses -, transferts mouvements internes.
+// dedupeHash : empreinte de détection des doublons (RG-008).
+// -----------------------------------------------------------------
+enum TransactionType {
+  INCOME
+  EXPENSE
+  TRANSFER
+}
+
+enum TransactionSource {
+  MANUAL
+  IMPORT
+}
+
+enum TransactionStatus {
+  PENDING   // importé, à vérifier (RG-007)
+  VALIDATED // comptabilisé dans soldes/budgets/statistiques
+}
+
+model Transaction {
+  id              String            @id @default(uuid()) @db.Uuid
+  userId          String            @map("user_id") @db.Uuid
+  accountId       String            @map("account_id") @db.Uuid
+  destinationAccountId String?      @map("destination_account_id") @db.Uuid // obligatoire pour TRANSFER
+  categoryId      String?           @map("category_id") @db.Uuid
+  importBatchId   String?           @map("import_batch_id") @db.Uuid
+  type            TransactionType
+  amount          Decimal           @db.Decimal(15, 2) // strictement positif (contrainte ci-dessous)
+  description     String?           @db.Text // libellé / description
+  transactionDate Date              @map("transaction_date") @db.Date // conservée telle que fournie par la banque (RG dates)
+  valueDate       Date?             @map("value_date") @db.Date
+  source          TransactionSource @default(MANUAL)
+  status          TransactionStatus @default(PENDING)
+  externalReference String?         @map("external_reference") @db.VarChar(255)
+  dedupeHash      String?           @map("dedupe_hash") @db.Char(64) // sha256(account|date|amount|libellé normalisé|ref)
+  isRefund       Boolean            @default(false) @map("is_refund") // 7.6 : remboursements identifiables
+  balanceAfter    Decimal?          @map("balance_after") @db.Decimal(15, 2) // solde après opération si fourni à l'import
+  modifiedAt      DateTime?         @map("modified_at") @db.Timestamptz // utile pour l'annulation d'un lot (4.7)
+  createdAt       DateTime          @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt       DateTime          @updatedAt @map("updated_at") @db.Timestamptz
+
+  user              User              @relation(fields: [userId], references: [id], onDelete: Cascade)
+  account           Account           @relation("TxSourceAccount", fields: [accountId], references: [id])
+  destinationAccount Account?         @relation("TxTargetAccount", fields: [destinationAccountId], references: [id])
+  category          Category?         @relation(fields: [categoryId], references: [id])
+  importBatch       ImportBatch?      @relation(fields: [importBatchId], references: [id])
+  attachments       Attachment[]
+
+  @@index([userId])
+  @@index([accountId])
+  @@index([transactionDate])
+  @@index([categoryId])
+  @@index([userId, dedupeHash]) // détection de doublons
+  @@map("transactions")
+}
+
+// -----------------------------------------------------------------
+// Budgets (4.6 : global ou par catégorie, périodes)
+// -----------------------------------------------------------------
+model Budget {
+  id         String    @id @default(uuid()) @db.Uuid
+  userId     String    @map("user_id") @db.Uuid
+  categoryId String?   @map("category_id") @db.Uuid // null = budget global mensuel
+  name       String    @default("Budget mensuel") @db.VarChar(100)
+  amount     Decimal   @db.Decimal(15, 2) @positive // montant prévu ; > 0 (évite division par zéro)
+  periodStart Date     @map("start_date") @db.Date
+  periodEnd    Date    @map("end_date") @db.Date
+  alertThresholds String @default("80,100") // seuils d'alerte (JSON simple "80,100")
+  createdAt  DateTime  @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt  DateTime  @updatedAt @map("updated_at") @db.Timestamptz
+
+  user     User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  category Category?   @relation(fields: [categoryId], references: [id])
+
+  @@index([userId])
+  @@index([categoryId])
+  @@map("budgets")
+}
+
+// -----------------------------------------------------------------
+// Objectifs d'épargne (4.8 : suivi indépendant des soldes réels, RG-006)
+// -----------------------------------------------------------------
+enum SavingsGoalStatus {
+  ACTIVE
+  COMPLETED
+  ARCHIVED
+}
+
+model SavingsGoal {
+  id            String   @id @default(uuid()) @db.Uuid
+  userId        String   @map("user_id") @db.Uuid
+  name          String   @db.VarChar(100)
+  targetAmount  Decimal  @db.Decimal(15, 2) // montant cible > 0
+  targetDate    Date?    @map("target_date") @db.Date
+  status        SavingsGoalStatus @default(ACTIVE)
+  createdAt     DateTime @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt     DateTime @updatedAt @map("updated_at") @db.Timestamptz
+
+  user           User                  @relation(fields: [userId], references: [id], onDelete: Cascade)
+  contributions  SavingsContribution[]
+
+  @@index([userId])
+  @@map("savings_goals")
+}
+
+model SavingsContribution {
+  id               String   @id @default(uuid()) @db.Uuid
+  goalId           String   @map("goal_id") @db.Uuid
+  amount           Decimal  @db.Decimal(15, 2)
+  contributionDate Date     @map("contribution_date") @db.Date
+  transactionId    String?  @map("transaction_id") @db.Uuid // si la contribution correspond à un transfert réel
+  note             String?  @db.Text
+  createdAt        DateTime @default(now()) @map("created_at") @db.Timestamptz
+
+  goal SavingsGoal @relation(fields: [goalId], references: [id], onDelete: Cascade)
+
+  @@index([goalId])
+  @@map("savings_contributions")
+}
+
+// -----------------------------------------------------------------
+// Lots d'import (4.7 : traçabilité RG-012 + annulation conditionnelle)
+// -----------------------------------------------------------------
+enum ImportStatus {
+  UPLOADED    // fichier reçu, en attente de mapping/preview
+  MAPPED      // colonnes associées
+  CONFIRMED   // opérations enregistrées (atomique)
+  CANCELLED   // lot annulé après coup
+  FAILED      // erreur lors du traitement
+}
+
+model ImportBatch {
+  id           String       @id @default(uuid()) @db.Uuid
+  userId       String       @map("user_id") @db.Uuid
+  accountId    String       @map("account_id") @db.Uuid
+  filename     String       @db.VarChar(255)
+  format       String       @db.VarChar(10) // csv | xlsx
+  status       ImportStatus @default(UPLOADED)
+  fileHash     String?      @map("file_hash") @db.Char(64) // sha256 du fichier (traçabilité)
+  mappingJson  Json?        @map("mapping_json") // correspondance colonnes -> champs app
+  rowCountDetected   Int    @default(0) @map("row_count_detected")
+  rowCountImported  Int     @default(0) @map("row_count_imported")
+  rowCountSkipped   Int     @default(0) @map("row_count_skipped") // doublons ignorés
+  rowCountRejected  Int     @default(0) @map("row_count_rejected") // erreurs de ligne
+  uploadedAt     DateTime   @default(now()) @map("uploaded_at") @db.Timestamptz
+  confirmedAt    DateTime?  @map("confirmed_at")
+  cancelledAt    DateTime?  @map("cancelled_at")
+  errorDetail    String?    @map("error_detail") @db.Text
+
+  user        User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  account     Account       @relation(fields: [accountId], references: [id])
+  transactions Transaction[]
+
+  @@index([userId])
+  @@index([accountId])
+  @@map("import_batches")
+}
+
+// -----------------------------------------------------------------
+// Notifications (4.6 : alertes budgétaires, etc.)
+// -----------------------------------------------------------------
+enum NotificationType {
+  BUDGET_WARNING      // seuil 80 %
+  BUDGET_EXCEEDED     // seuil 100 %
+  DUPLICATE_FOUND
+  IMPORT_FINISHED
+  SAVINGS_COMPLETED
+  SYSTEM
+}
+
+model Notification {
+  id        String   @id @default(uuid()) @db.Uuid
+  userId    String   @map("user_id") @db.Uuid
+  type      NotificationType
+  message   String   @db.Text
+  payloadJson Json?
+  readAt    DateTime? @map("read_at")
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@map("notifications")
+}
+
+// -----------------------------------------------------------------
+// Pièces justificatives (TR-09) : stockage hors répertoire public
+// -----------------------------------------------------------------
+model Attachment {
+  id            String   @id @default(uuid()) @db.Uuid
+  userId        String   @map("user_id") @db.Uuid
+  transactionId String?  @map("transaction_id") @db.Uuid
+  storageKey    String   @unique @map("storage_key") // chemin interne, jamais public
+  originalName  String   @db.VarChar(255)
+  mimeType      String   @db.VarChar(100) // vérifié côté serveur
+  sizeBytes     Int      @map("size_bytes")
+  createdAt     DateTime @default(now()) @map("created_at") @db.Timestamptz
+
+  user         User            @relation(fields: [userId], references: [id], onDelete: Cascade)
+  transaction  Transaction?     @relation(fields: [transactionId], references: [id])
+
+  @@index([userId])
+  @@map("attachments")
+}
+
+// -----------------------------------------------------------------
+// Journal d'audit des opérations sensibles (9.1 : journalisation)
+// -----------------------------------------------------------------
+model AuditLog {
+  id        String   @id @default(uuid()) @db.Uuid
+  userId    String?  @map("user_id") @db.Uuid // null pour événements système/anonyme
+  action    String   @db.VarChar(50) // ex : transaction.create, import.confirm, user.delete
+  entity    String   @db.VarChar(50) // nom de la table concernée
+  entityId  String?  @map("entity_id")
+  ipHash    String?  @map("ip_hash")
+  metadataJson Json?
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz
+
+  user User? @relation(fields: [userId], references: [id])
+
+  @@index([userId])
+  @@index([createdAt])
+  @@map("audit_logs")
+}

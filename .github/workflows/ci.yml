@@ -1,0 +1,35 @@
+# Pipeline GitHub Actions : tests automatisés avant merge (section 12-3 du cahier des charges)
+name: CI
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  backend-tests:
+    runs-on: ubuntu-latest
+    defaults:
+      working-directory: backend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: 'npm'
+          cache-dependency-path: backend/package-lock.json
+      - run: npm ci --ignore-scripts || npm install --ignore-scripts
+      - name: Tests unitaires (soldes REC-04, doublons REC-09)
+        run: npx jest --ci
+
+  frontend-typecheck:
+    runs-on: ubuntu-latest
+    defaults:
+      working-directory: frontend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      - run: npm install --no-audit --no-fund
+      - name: Vérification TypeScript
+        run: npx tsc --noEmit

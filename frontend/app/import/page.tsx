@@ -45,7 +45,9 @@ export default function ImportPage() {
     setSelected(s);
   }
 
-  async function confirm() {
+  // NB : ne pas nommer cette fonction "confirm" pour ne pas masquer la
+  // fonction native globale window.confirm (utilisée dans cancel ci-dessous).
+  async function doConfirmImport() {
     setBusy(true); setMessage(null);
     try {
       const res = await api.confirmImport(upload.batchId, Array.from(selected));
@@ -123,7 +125,7 @@ export default function ImportPage() {
               )}
 
               {/* Etape 7 : validation */}
-              <button onClick={confirm} disabled={busy || selected.size === 0} className="mt-4 rounded-lg bg-indigo-600 px-5 py-2 font-semibold text-white hover:bg-indigo-700 disabled:opacity-50">
+              <button onClick={doConfirmImport} disabled={busy || selected.size === 0} className="mt-4 rounded-lg bg-indigo-600 px-5 py-2 font-semibold text-white hover:bg-indigo-700 disabled:opacity-50">
                 Importer {selected.size} operation(s) selectionnee(s)
               </button>
             </Card>

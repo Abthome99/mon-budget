@@ -1,5 +1,7 @@
 # Backend NestJS - build multi-stage + image finale slim sans dev dependencies.
 FROM node:20-alpine AS build
+# Toolchain pour les modules natifs (argon2) si aucun prébuild musl n'existe.
+RUN apk add --no-cache python3 make g++
 WORKDIR /app
 COPY package*.json ./
 # npm install (et non npm ci) : le dépôt ne contient pas de package-lock.json,

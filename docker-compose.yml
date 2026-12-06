@@ -41,6 +41,9 @@ services:
 
   nginx:
     image: nginx:1.27-alpine
+    depends_on:
+      - backend   # ordre de démarrage (la résolution paresseuse rend l'attente optionnelle)
+      - frontend
     environment:
       # Sélection du fichier de config monté ci-dessous :
       # ./nginx/nginx-http.conf = HTTP interne (défaut, aucun certificat requis)

@@ -6,11 +6,19 @@ Langue : français · Devise : EUR · Utilisateurs : particuliers (espace privé
 ## Stack
 | Couche | Technologie |
 |---|---|
-| Frontend | Next.js · React · TypeScript · Tailwind · Recharts (mode standalone) |
+| Frontend | Next.js 14 · React · TypeScript · Tailwind CSS · composants style shadcn/ui (Radix + CVA) · Motion (animations) · lucide-react (icônes) · Recharts · mode sombre/clair natif |
 | Backend | NestJS · API REST · Swagger/OpenAPI |
 | Données | PostgreSQL 16+ · Prisma ORM 5.22 |
 | Sécurité | Argon2id · cookies HttpOnly + SameSite=Lax · isolation par utilisateur (RG-010) |
 | Infra | **Déploiement natif Debian/Ubuntu : systemd + nginx** · Docker Compose en option |
+
+## Interface (UI FinTech)
+- **Design system** : tokens CSS variables clair/sombre (`app/globals.css`), composants réutilisables dans `components/ui/` (button, card, input, badge, progress, table, dialog), helper `cn()` (clsx + tailwind-merge).
+- **Thème** : mode clair ET sombre (toggle dans la topbar + page Paramètres), persistance `localStorage`, anti-flash via script inline.
+- **Animations** : Motion (framer-motion) — entrées de pages, cascade des cartes KPI, jauges animées, micro-interactions; transitions de navigation fluides.
+- **Icônes** : lucide-react, cohérentes sur toute l'application.
+- **Responsive** : sidebar desktop 260 px → drawer mobile avec overlay; tableaux scrollables horizontalement.
+- **Accessibilité** : labels/`htmlFor`, `aria-*`, rôles ARIA (dialog, radio-group, navigation), contrastes AA, `prefers-reduced-motion` respecté par Motion, focus visibles.
 
 ## Périmètre V1
 - Inscription / connexion / profil (auto-login à l'inscription), suppression RGPD du compte

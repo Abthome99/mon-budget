@@ -1,10 +1,18 @@
 "use client";
-// Liste des transactions : filtres période/compte/catégorie/type, recherche, ajout et suppression.
+// Transactions — MÊMES appels API et filtres qu'avant (list/create/delete), présentation modernisée.
 import { useEffect, useState } from "react";
+import { motion } from "motion/react";
+import { Plus, Search, FilterX, ArrowUpRight, ArrowDownLeft, Repeat } from "lucide-react";
 import { api } from "@/lib/api";
 import { formatEuro, formatDateFR, transactionLabel } from "@/lib/format";
-import { Card } from "@/components/Card";
-import { Sidebar } from "@/components/Sidebar";
+import { AppShell } from "@/components/AppShell";
+import { ConfirmDialog } from "@/components/ConfirmDialog";
+import { Card, CardHeader, CardTitle, CardContent } from "@/components/ui/card";
+import { Input, Label, Select } from "@/components/ui/input";
+import { Button } from "@/components/ui/button";
+import { Badge } from "@/components/ui/badge";
+import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from "@/components/ui/table";
+import { Dialog, DialogContent } from "@/components/ui/dialog";
 
 export default function TransactionsPage() {
   const [data, setData] = useState<any>(null);
@@ -12,122 +20,165 @@ export default function TransactionsPage() {
   const [categories, setCategories] = useState<any[]>([]);
   const [filters, setFilters] = useState<Record<string, string>>({ limit: "50", page: "1" });
   const [showForm, setShowForm] = useState(false);
+  const [deleteId, setDeleteId] = useState<string | null>(null);
+  const [msg, setMsg] = useState<{ type: "ok" | "err"; text: string } | null>(null);
 
   useEffect(() => { api.accounts().then(setAccounts).catch(() => {}); api.categories().then(setCategories).catch(() => {}); }, []);
   useEffect(() => { load(); }, [filters]);
 
   async function load() {
-    try { setData(await api.transactions(filters)); } catch { /* géré par l'intercepteur */ }
+    try { setData(await api.transactions(filters)); setMsg(null); } catch (e: any) { setMsg({ type: "err", text: e.message ?? "Impossible de charger." }); }
   }
+
+  function set(k: string, v: string) { setFilters((f) => ({ ...f, [k]: v, ...(k !== "page" ? { page: "1" } : {}) })); }
 
   async function onSubmit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
     const fd = new FormData(e.currentTarget);
-    await api.createTransaction({
-      type: fd.get("type"), amount: fd.get("amount"), accountId: fd.get("accountId"),
-      categoryId: fd.get("categoryId") || undefined, transactionDate: fd.get("transactionDate"),
-      description: fd.get("description") || undefined,
-    });
-    setShowForm(false); load();
-  }
-
-  async function onDelete(id: string) {
-    if (!confirm("Supprimer cette operation ? Les indicateurs seront recalcules.")) return;
-    await api.deleteTransaction(id); load();
+    try {
+      await api.createTransaction({
+        type: fd.get("type"), amount: String(fd.get("amount")).replace(",", "."), accountId: fd.get("accountId"),
+        categoryId: (fd.get("categoryId") as string) || undefined,
+        destinationAccountId: fd.get("type") === "TRANSFER" ? (fd.get("destinationAccountId") as string) : undefined,
+        transactionDate: fd.get("transactionDate") as string,
+        description: (fd.get("description") as string) || undefined,
+      });
+      setShowForm(false); load();
+      setMsg({ type: "ok", text: "Transaction enregistrée ✔" });
+    } catch (err: any) { setMsg({ type: "err", text: err.message ?? "Enregistrement impossible." }); }
   }
 
   const items = data?.items ?? [];
-  const page = Number(data?.page ?? 1); const totalPages = Math.max(1, Math.ceil((data?.total ?? 0) / (Number(filters.limit) || 50)));
+  const page = Number(data?.page ?? 1);
+  const totalPages = Math.max(1, Math.ceil((data?.total ?? 0) / (Number(filters.limit) || 50)));
+
+  const typeIcon = (t: string) => t === "INCOME" ? ArrowUpRight : t === "EXPENSE" ? ArrowDownLeft : Repeat;
+  const TypeIcon = ({ t }: { t: string }) => {
+    const Icon = typeIcon(t);
+    return <Icon className={`h-4 w-4 ${t === "INCOME" ? "text-positive" : t === "EXPENSE" ? "text-negative" : "text-muted-foreground"}`} aria-hidden />;
+  };
 
   return (
-    <div className="flex min-h-screen bg-slate-50">
-      <Sidebar />
-      <main className="flex-1 p-4 md:p-8">
-        <div className="mb-6 flex items-center justify-between">
-          <h1 className="text-2xl font-bold text-slate-900">Transactions</h1>
-          <button onClick={() => setShowForm(true)} className="rounded-lg bg-indigo-600 px-4 py-2 text-sm font-semibold text-white hover:bg-indigo-700">+ Ajouter</button>
+    <AppShell>
+      <motion.div initial={{ opacity: 0, y: -8 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.4 }}>
+        <div className="flex items-center justify-between gap-3">
+          <div>
+            <h1 className="text-2xl font-extrabold tracking-tight">Transactions</h1>
+            <p className="mt-1 text-sm text-muted-foreground">{data?.total ?? 0} opérations enregistrées.</p>
+          </div>
+          <Button onClick={() => setShowForm(true)}><Plus className="h-4 w-4" aria-hidden /> Ajouter une opération</Button>
         </div>
 
-        {showForm && (
-          <Card title="Nouvelle transaction">
-            <form onSubmit={onSubmit} className="grid gap-3 sm:grid-cols-2">
-              <label>Type
-                <select name="type" required className="mt-1 w-full rounded-lg border border-slate-300 p-2">
-                  <option value="INCOME">Revenu</option><option value="EXPENSE">Depense</option><option value="TRANSFER">Transfert</option>
-                </select>
-              </label>
-              <label>Montant (EUR)
-                <input name="amount" type="text" inputMode="decimal" pattern="^[0-9]+([.,][0-9]{1,2})?$" placeholder="85.50" required className="mt-1 w-full rounded-lg border border-slate-300 p-2" />
-              </label>
-              <label>Compte
-                <select name="accountId" required className="mt-1 w-full rounded-lg border border-slate-300 p-2">
-                  {accounts.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
-                </select>
-              </label>
-              <label>Catégorie
-                <select name="categoryId" className="mt-1 w-full rounded-lg border border-slate-300 p-2">
-                  <option value="">Aucune</option>
-                  {categories.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
-                </select>
-              </label>
-              <label>Date
-                <input name="transactionDate" type="date" required className="mt-1 w-full rounded-lg border border-slate-300 p-2" />
-              </label>
-              <label>Libelle
-                <input name="description" placeholder="Ex. Courses Carrefour" className="mt-1 w-full rounded-lg border border-slate-300 p-2" />
-              </label>
-              <button type="submit" className="rounded-lg bg-indigo-600 px-4 py-2 font-semibold text-white hover:bg-indigo-700">Enregistrer</button>
-            </form>
-          </Card>
+        {msg && (
+          <div role={msg.type === "err" ? "alert" : "status"} className={`mt-4 rounded-xl border p-3 text-sm ${msg.type === "err" ? "border-destructive/30 bg-destructive/10 text-destructive" : "border-success/30 bg-success/10 text-success"}`}>
+            {msg.text}
+          </div>
         )}
 
         {/* Filtres */}
-        <div className="mb-4 grid gap-3 rounded-xl border border-slate-200 bg-white p-4 sm:grid-cols-4">
-          <input type="date" onChange={(e) => setFilters((f) => ({ ...f, startDate: e.target.value }))} placeholder="Du" className="rounded-lg border border-slate-300 p-2 text-sm" />
-          <input type="date" onChange={(e) => setFilters((f) => ({ ...f, endDate: e.target.value }))} placeholder="Au" className="rounded-lg border border-slate-300 p-2 text-sm" />
-          <select onChange={(e) => setFilters((f) => ({ ...f, type: e.target.value }))} className="rounded-lg border border-slate-300 p-2 text-sm">
-            <option value="">Tous types</option><option value="INCOME">Revenus</option><option value="EXPENSE">Depenses</option><option value="TRANSFER">Transferts</option>
-          </select>
-          <input placeholder="Rechercher..." onChange={(e) => setFilters((f) => ({ ...f, search: e.target.value }))} className="rounded-lg border border-slate-300 p-2 text-sm" />
-        </div>
-
-        {/* Tableau (responsive : cartes sur mobile via overflow-x) */}
-        <Card>
-          <div className="overflow-x-auto">
-            <table className="w-full min-w-[640px] text-sm">
-              <thead><tr className="border-b border-slate-200 text-left text-slate-500"><th className="pb-2 pr-3">Date</th><th className="pb-2 pr-3">Libelle</th><th className="pb-2 pr-3">Categorie</th><th className="pb-2 pr-3">Compte</th><th className="pb-2 pr-3">Type</th><th className="pb-2 text-right">Montant</th><th /></tr></thead>
-              <tbody>
-                {items.length === 0 ? (<tr><td colSpan={7} className="py-6 text-center text-slate-500">Aucune transaction.</td></tr>) :
-                  items.map((t: any) => (
-                    <tr key={t.id} className="border-b border-slate-100 last:border-0">
-                      <td className="py-2 pr-3 text-slate-500">{formatDateFR(t.transactionDate)}</td>
-                      <td className="max-w-[200px] truncate pr-3">{t.description ?? "-"}</td>
-                      <td className="pr-3 text-slate-500">{t.category?.name ?? "-"}</td>
-                      <td className="pr-3 text-slate-500">{t.account?.name ?? "-"}</td>
-                      <td className="pr-3">
-                        <span className={`rounded-full px-2 py-0.5 text-xs ${t.status === "PENDING" ? "bg-amber-100 text-amber-700" : t.type === "INCOME" ? "bg-emerald-100 text-emerald-700" : t.type === "EXPENSE" ? "bg-red-100 text-red-700" : "bg-slate-100 text-slate-600"}`}>
-                          {transactionLabel(t.type)}{t.status === "PENDING" ? " (a verifier)" : ""}{t.source === "IMPORT" ? " · import" : ""}
-                        </span>
-                      </td>
-                      <td className={`py-2 text-right font-semibold ${t.type === "INCOME" ? "text-emerald-600" : t.type === "EXPENSE" ? "text-red-600" : ""}`}>
-                        {t.type === "EXPENSE" ? "-" : t.type === "INCOME" ? "+" : ""}{formatEuro(t.amount)}
-                      </td>
-                      <td className="pl-3"><button onClick={() => onDelete(t.id)} aria-label="Supprimer" className="text-slate-400 hover:text-red-600">✕</button></td>
-                    </tr>
-                  ))}
-              </tbody>
-            </table>
-          </div>
-          <div className="mt-3 flex items-center justify-between text-sm">
-            <span className="text-slate-500">{data?.total ?? 0} operations</span>
-            <div className="flex gap-2">
-              <button disabled={page <= 1} onClick={() => setFilters((f) => ({ ...f, page: String(page - 1) }))} className="rounded-lg border px-3 py-1 disabled:opacity-40">Precedent</button>
-              <span className="py-1">{page} / {totalPages}</span>
-              <button disabled={page >= totalPages} onClick={() => setFilters((f) => ({ ...f, page: String(page + 1) }))} className="rounded-lg border px-3 py-1 disabled:opacity-40">Suivant</button>
+        <Card className="mt-4 p-4">
+          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
+            <div><Label htmlFor="f-start">Du</Label><Input id="f-start" type="date" onChange={(e) => set("startDate", e.target.value)} /></div>
+            <div><Label htmlFor="f-end">Au</Label><Input id="f-end" type="date" onChange={(e) => set("endDate", e.target.value)} /></div>
+            <div><Label htmlFor="f-type">Type</Label>
+              <Select id="f-type" onChange={(e) => set("type", e.target.value)}>
+                <option value="">Tous les types</option>
+                <option value="INCOME">Revenus</option><option value="EXPENSE">Dépenses</option><option value="TRANSFER">Transferts</option>
+              </Select>
             </div>
+            <div><Label htmlFor="f-search">Recherche</Label><Input id="f-search" placeholder="Libellé…" onChange={(e) => set("search", e.target.value)} /></div>
+            <div className="flex items-end"><Button variant="outline" className="w-full gap-2" onClick={() => { setFilters({ limit: "50", page: "1" }); }}><FilterX className="h-4 w-4" aria-hidden /> Réinitialiser</Button></div>
           </div>
         </Card>
-      </main>
-    </div>
+
+        {/* Tableau */}
+        <Card className="mt-4">
+          <CardHeader><CardTitle>Toutes les opérations</CardTitle></CardHeader>
+          <CardContent className="overflow-x-auto">
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead>Date</TableHead><TableHead>Libellé</TableHead><TableHead>Catégorie</TableHead>
+                  <TableHead>Compte</TableHead><TableHead>Type</TableHead><TableHead className="text-right">Montant</TableHead><TableHead />
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {items.length === 0 && (
+                  <TableRow><TableCell colSpan={7} className="py-10 text-center text-sm text-muted-foreground">Aucune transaction ne correspond à vos filtres.</TableCell></TableRow>
+                )}
+                {items.map((t: any) => (
+                  <motion.tr key={t.id} initial={{ opacity: 0 }} animate={{ opacity: 1 }} className="border-b border-border/50 last:border-0 hover:bg-accent/40 transition-colors">
+                    <TableCell className="whitespace-nowrap text-muted-foreground">{formatDateFR(t.transactionDate)}</TableCell>
+                    <TableCell className="max-w-[220px] truncate font-medium">{t.description ?? "—"}</TableCell>
+                    <TableCell className="text-muted-foreground">{t.category?.name ?? "—"}</TableCell>
+                    <TableCell className="text-muted-foreground">{t.account?.name ?? "—"}</TableCell>
+                    <TableCell>
+                      <span className="inline-flex items-center gap-1.5">
+                        <TypeIcon t={t.type} />
+                        <Badge variant={t.type === "INCOME" ? "success" : t.type === "EXPENSE" ? "destructive" : "outline"}>{transactionLabel(t.type)}</Badge>
+                        {t.status === "PENDING" && <Badge variant="warning">à vérifier</Badge>}
+                        {t.source === "IMPORT" && <Badge variant="default">import</Badge>}
+                      </span>
+                    </TableCell>
+                    <TableCell className={`text-right font-bold tabular ${t.type === "INCOME" ? "text-positive" : t.type === "EXPENSE" ? "text-negative" : ""}`}>
+                      {t.type === "EXPENSE" ? "−" : t.type === "INCOME" ? "+" : ""}{formatEuro(t.amount)}
+                    </TableCell>
+                    <TableCell className="text-right">
+                      <Button variant="ghost" size="sm" aria-label={`Supprimer ${t.description ?? t.id}`} onClick={() => setDeleteId(t.id)} className="text-muted-foreground hover:text-destructive">✕</Button>
+                    </TableCell>
+                  </motion.tr>
+                ))}
+              </TableBody>
+            </Table>
+
+            {/* Pagination */}
+            <div className="mt-4 flex items-center justify-between text-sm">
+              <span className="text-muted-foreground">Page {page} / {totalPages}</span>
+              <div className="flex gap-2">
+                <Button variant="outline" size="sm" disabled={page <= 1} onClick={() => set("page", String(page - 1))}>Précédent</Button>
+                <Button variant="outline" size="sm" disabled={page >= totalPages} onClick={() => set("page", String(page + 1))}>Suivant</Button>
+              </div>
+            </div>
+          </CardContent>
+        </Card>
+
+        {/* Formulaire d'ajout (modal moderne) */}
+        <Dialog open={showForm} onOpenChange={setShowForm}>
+          <DialogContent title="Nouvelle transaction" description="Revenu, dépense ou transfert — montants en EUR." className="max-w-xl">
+            <form onSubmit={onSubmit} className="mt-4 grid gap-4 sm:grid-cols-2">
+              <div><Label htmlFor="tx-type">Type *</Label>
+                <Select id="tx-type" name="type" required className="h-10 w-full rounded-xl border border-input bg-card px-3 text-sm" defaultValue="EXPENSE">
+                  <option value="INCOME">Revenu</option><option value="EXPENSE">Dépense</option><option value="TRANSFER">Transfert</option>
+                </Select>
+              </div>
+              <div><Label htmlFor="tx-amount">Montant (EUR) *</Label>
+                <Input id="tx-amount" name="amount" required inputMode="decimal" pattern="^[0-9]+([.,][0-9]{1,2})?$" placeholder="85.50" />
+              </div>
+              <div><Label htmlFor="tx-account">Compte *</Label>
+                <Select id="tx-account" name="accountId" required defaultValue="">
+                  <option value="" disabled>Choisir…</option>
+                  {accounts.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
+                </Select>
+              </div>
+              <div><Label htmlFor="tx-date">Date *</Label><Input id="tx-date" name="transactionDate" type="date" required defaultValue={new Date().toISOString().slice(0, 10)} /></div>
+              <div className="sm:col-span-2"><Label htmlFor="tx-cat">Catégorie</Label>
+                <Select id="tx-cat" name="categoryId" defaultValue="">
+                  <option value="">— aucune —</option>
+                  {categories.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+                </Select>
+              </div>
+              <div className="sm:col-span-2"><Label htmlFor="tx-desc">Libellé</Label><Input id="tx-desc" name="description" placeholder="Ex. Courses Carrefour" /></div>
+              <Button type="submit" className="sm:col-span-2">Enregistrer la transaction</Button>
+            </form>
+          </DialogContent>
+        </Dialog>
+
+        {/* Confirmation de suppression */}
+        <ConfirmDialog open={!!deleteId} onOpenChange={(v) => !v && setDeleteId(null)}
+          title="Supprimer cette transaction ?" description="Cette action est irréversible. Les indicateurs seront recalculés automatiquement."
+          confirmLabel="Supprimer" onConfirm={async () => { if (deleteId) { await api.deleteTransaction(deleteId); load(); } }}>
+        </ConfirmDialog>
+      </motion.div>
+    </AppShell>
   );
 }

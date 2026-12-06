@@ -1,15 +1,23 @@
 "use client";
-// Tableau de bord (4.2) : solde total, revenus/dépenses du mois, reste à vivre,
-// budgets consommés, dernières transactions + graphiques Recharts.
-import { useEffect, useState } from "react";
+// Tableau de bord (4.2) — MÊMES appels API qu'avant : statsOverview, statsEvolution,
+// budgetsOverview, transactions(limit 8). Aucun changement de calcul métier.
+import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
+import { motion } from "motion/react";
 import {
-  BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, Legend,
+  AreaChart, Area, BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, CartesianGrid, Legend,
 } from "recharts";
+import { Wallet, TrendingUp, TrendingDown, PiggyBank, ArrowRight, ReceiptText } from "lucide-react";
 import { api } from "@/lib/api";
 import { formatEuro, formatDateFR, transactionLabel } from "@/lib/format";
-import { Card, StatCard } from "@/components/Card";
-import { Sidebar } from "@/components/Sidebar";
+import { Card, CardHeader, CardTitle, CardContent } from "@/components/ui/card";
+import { StatCard } from "@/components/StatCard";
+import { AppShell } from "@/components/AppShell";
+import { Badge } from "@/components/ui/badge";
+import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from "@/components/ui/table";
+import { Button } from "@/components/ui/button";
+
+const monthNames = ["Jan", "Fév", "Mar", "Avr", "Mai", "Jun", "Jul", "Aoû", "Sep", "Oct", "Nov", "Déc"];
 
 export default function DashboardPage() {
   const [overview, setOverview] = useState<any>(null);
@@ -30,89 +38,135 @@ export default function DashboardPage() {
           api.transactions({ limit: 8 }),
         ]);
         setOverview(ov); setEvolution(evo); setBudgets(bud); setTxs(tx.items ?? []);
-      } catch { /* session expirée gérée par le client API */ }
-      finally { setLoading(false); }
+      } finally { setLoading(false); }
     }
     load();
   }, []);
 
-  if (loading) return <main className="p-8 text-slate-500">Chargement de votre situation financière...</main>;
+  const chartData = useMemo(() => evolution.map((e) => ({
+    ...e, month: monthNames[new Date(`${e.month}-01`).getMonth()] ?? e.month,
+  })), [evolution]);
+
+  if (loading) {
+    return (
+      <AppShell>
+        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4" aria-busy="true">
+          {[...Array(4)].map((_, i) => (
+            <Card key={i} className="h-32 animate-pulse bg-muted/60" />
+          ))}
+        </div>
+      </AppShell>
+    );
+  }
 
   return (
-    <div className="flex min-h-screen bg-slate-50">
-      <Sidebar />
-      <main className="flex-1 p-4 md:p-8">
-        <h1 className="mb-6 text-2xl font-bold text-slate-900">Tableau de bord</h1>
+    <AppShell>
+      {/* En-tête de bienvenue */}
+      <motion.div initial={{ opacity: 0, y: -8 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.4 }}>
+        <h1 className="text-2xl font-extrabold tracking-tight">Vue d&apos;ensemble</h1>
+        <p className="mt-1 text-sm text-muted-foreground">Votre situation financière en un coup d&apos;œil — actualisée après chaque opération.</p>
+      </motion.div>
 
-        {/* Indicateurs financiers */}
-        <div className="mb-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-          <StatCard label="Solde total" value={formatEuro(overview?.totalBalance ?? 0)} />
-          <StatCard label="Revenus du mois" value={formatEuro(overview?.income ?? 0)} tone="positive" />
-          <StatCard label="Depenses du mois" value={formatEuro(overview?.expenses ?? 0)} tone="negative" />
-          <StatCard label="Reste a vivre" value={formatEuro(overview?.resteAVivre ?? 0)}
-                    tone={(overview?.resteAVivre ?? 0) >= 0 ? "positive" : "negative"} />
-        </div>
+      {/* KPI financiers */}
+      <div className="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        <StatCard label="Solde total" value={formatEuro(overview?.totalBalance ?? 0)} icon={Wallet} tone="primary" delay={0} />
+        <StatCard label="Revenus du mois" value={formatEuro(overview?.income ?? 0)} icon={TrendingUp} tone="positive" delay={0.08} />
+        <StatCard label="Dépenses du mois" value={formatEuro(overview?.expenses ?? 0)} icon={TrendingDown} tone="negative" delay={0.16} />
+        <StatCard label="Reste à vivre" value={formatEuro(overview?.resteAVivre ?? 0)} icon={PiggyBank}
+                  tone={(overview?.resteAVivre ?? 0) >= 0 ? "positive" : "negative"} delay={0.24} />
+      </div>
 
-        {/* Graphiques */}
-        <div className="mb-6 grid gap-4 lg:grid-cols-2">
-          <Card title="Evolution des revenus / depenses (12 mois)">
-            <ResponsiveContainer width="100%" height={260}>
-              <BarChart data={evolution}>
-                <XAxis dataKey="month" tick={{ fontSize: 11 }} />
-                <YAxis tickFormatter={(v) => `${v} EUR`} tick={{ fontSize: 11 }} width={70} />
-                <Tooltip formatter={(v: any) => formatEuro(v)} />
-                <Legend />
-                <Bar dataKey="income" name="Revenus" fill="#16A34A" radius={[4, 4, 0, 0]} />
-                <Bar dataKey="expenses" name="Depenses" fill="#EF4444" radius={[4, 4, 0, 0]} />
-              </BarChart>
+      {/* Graphiques */}
+      <div className="mt-6 grid gap-4 lg:grid-cols-5">
+        <Card className="lg:col-span-3">
+          <CardHeader><CardTitle>Évolution revenus / dépenses (12 mois)</CardTitle></CardHeader>
+          <CardContent>
+            <ResponsiveContainer width="100%" height={280}>
+              <AreaChart data={chartData} margin={{ left: 8, right: 8 }}>
+                <defs>
+                  <linearGradient id="gInc" x1="0" y1="0" x2="0" y2="1">
+                    <stop offset="0%" stopColor="hsl(var(--success))" stopOpacity={0.35} />
+                    <stop offset="100%" stopColor="hsl(var(--success))" stopOpacity={0} />
+                  </linearGradient>
+                  <linearGradient id="gExp" x1="0" y1="0" x2="0" y2="1">
+                    <stop offset="0%" stopColor="hsl(var(--destructive))" stopOpacity={0.3} />
+                    <stop offset="100%" stopColor="hsl(var(--destructive))" stopOpacity={0} />
+                  </linearGradient>
+                </defs>
+                <CartesianGrid strokeDasharray="3 3" className="stroke-border/60" vertical={false} />
+                <XAxis dataKey="month" tick={{ fontSize: 11 }} axisLine={false} tickLine={false} />
+                <YAxis tick={{ fontSize: 11 }} width={64} axisLine={false} tickLine={false} tickFormatter={(v) => `${v} €`} />
+                <Tooltip formatter={(v: any) => formatEuro(v)} contentStyle={{ borderRadius: 12, border: "1px solid hsl(var(--border))", fontSize: 12 }} />
+                <Legend wrapperStyle={{ fontSize: 12 }} iconType="circle" />
+                <Area type="monotone" dataKey="income" name="Revenus" stroke="hsl(var(--success))" strokeWidth={2.5} fill="url(#gInc)" animationDuration={900} dot={false} activeDot={{ r: 5 }} />
+                <Area type="monotone" dataKey="expenses" name="Dépenses" stroke="hsl(var(--destructive))" strokeWidth={2.5} fill="url(#gExp)" animationDuration={1100} dot={false} activeDot={{ r: 5 }} />
+              </AreaChart>
             </ResponsiveContainer>
-          </Card>
+          </CardContent>
+        </Card>
 
-          <Card title="Budgets en cours">
+        <Card className="lg:col-span-2">
+          <CardHeader><CardTitle>Budgets en cours</CardTitle></CardHeader>
+          <CardContent className="space-y-4">
             {budgets.length === 0 ? (
-              <p className="text-sm text-slate-500">Aucun budget actif. <Link href="/budgets" className="text-indigo-600 underline">Creer un budget</Link></p>
-            ) : budgets.map((b) => {
+              <div className="py-6 text-center">
+                <p className="text-sm text-muted-foreground">Aucun budget actif.</p>
+                <Link href="/budgets"><Button variant="outline" size="sm" className="mt-3">Créer mon premier budget</Button></Link>
+              </div>
+            ) : budgets.slice(0, 5).map((b: any, i: number) => {
               const pct = Math.min(100, b.consumptionPct ?? 0);
-              // Couleurs cohérentes SANS dépendre uniquement de la couleur (texte + icône).
-              const status = (b.consumptionPct ?? 0) >= 100 ? "Depasse" : (b.consumptionPct ?? 0) >= 80 ? "Alerte" : "OK";
+              const status = (b.consumptionPct ?? 0) >= 100 ? "Dépassement" : (b.consumptionPct ?? 0) >= 80 ? "Alerte" : "OK";
+              const variant = status === "Dépassement" ? "destructive" : status === "Alerte" ? "warning" : "success";
               return (
-                <div key={b.id} className="mb-3">
-                  <div className="flex justify-between text-sm">
-                    <span>{b.category?.name ?? b.name}</span>
-                    <span className={status === "Depasse" ? "text-red-600 font-semibold" : status === "Alerte" ? "text-amber-600 font-semibold" : ""}>
-                      {pct.toFixed(1)} % - {status}
-                    </span>
+                <motion.div key={b.id} initial={{ opacity: 0, x: 12 }} animate={{ opacity: 1, x: 0 }} transition={{ delay: 0.1 * i, duration: 0.35 }}>
+                  <div className="mb-1.5 flex items-center justify-between gap-2">
+                    <span className="truncate text-sm font-semibold">{b.category?.name ?? b.name}</span>
+                    <Badge variant={variant} className="shrink-0">{status} · {pct.toFixed(0)}%</Badge>
                   </div>
-                  <div className="mt-1 h-2 rounded-full bg-slate-200">
-                    <div className={`h-2 rounded-full ${pct >= 100 ? "bg-red-500" : pct >= 80 ? "bg-amber-500" : "bg-indigo-500"}`} style={{ width: `${pct}%` }} />
+                  <div className="h-2 rounded-full bg-muted">
+                    <motion.div initial={{ width: 0 }} animate={{ width: `${pct}%` }} transition={{ duration: 0.8, delay: 0.15 + 0.1 * i }}
+                      className={`h-2 rounded-full ${pct >= 100 ? "bg-destructive" : pct >= 80 ? "bg-warning" : "bg-primary"}`} />
                   </div>
-                </div>
+                </motion.div>
               );
             })}
-          </Card>
-        </div>
-
-        {/* Dernières transactions */}
-        <Card title="Dernieres operations" action={<Link href="/transactions" className="text-sm text-indigo-600 hover:underline">Tout voir</Link>}>
-          {txs.length === 0 ? <p className="text-sm text-slate-500">Aucune transaction enregistree.</p> : (
-            <table className="w-full text-sm">
-              <thead><tr className="border-b border-slate-200 text-left text-slate-500"><th className="pb-2">Date</th><th className="pb-2">Libelle</th><th className="pb-2">Type</th><th className="pb-2 text-right">Montant</th></tr></thead>
-              <tbody>
-                {txs.map((t) => (
-                  <tr key={t.id} className="border-b border-slate-100 last:border-0">
-                    <td className="py-2 pr-3 text-slate-500">{formatDateFR(t.transactionDate)}</td>
-                    <td className="py-2 pr-3">{t.description ?? "-"}</td>
-                    <td className="py-2 pr-3"><span className="rounded-full bg-slate-100 px-2 py-0.5 text-xs">{transactionLabel(t.type)}</span></td>
-                    <td className={`py-2 text-right font-semibold ${t.type === "INCOME" ? "text-emerald-600" : t.type === "EXPENSE" ? "text-red-600" : ""}`}>
-                      {t.type === "EXPENSE" ? "-" : t.type === "INCOME" ? "+" : ""}{formatEuro(t.amount)}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          )}
+          </CardContent>
         </Card>
-      </main>
-    </div>
+      </div>
+
+      {/* Dernières transactions */}
+      <Card className="mt-6">
+        <CardHeader>
+          <CardTitle className="flex items-center gap-2"><ReceiptText className="h-4 w-4 text-primary" aria-hidden /> Dernières opérations</CardTitle>
+          <Link href="/transactions" aria-label="Voir toutes les transactions">
+            <Button variant="ghost" size="sm" className="gap-1 text-primary">Tout voir <ArrowRight className="h-3.5 w-3.5" /></Button>
+          </Link>
+        </CardHeader>
+        <CardContent className="overflow-x-auto">
+          {txs.length === 0 ? <p className="py-6 text-center text-sm text-muted-foreground">Aucune transaction enregistrée pour le moment.</p> : (
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead>Date</TableHead><TableHead>Libellé</TableHead><TableHead>Type</TableHead>
+                  <TableHead className="text-right">Montant</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {txs.map((t: any) => (
+                  <TableRow key={t.id}>
+                    <TableCell className="whitespace-nowrap text-muted-foreground">{formatDateFR(t.transactionDate)}</TableCell>
+                    <TableCell className="max-w-[240px] truncate font-medium">{t.description ?? "—"}</TableCell>
+                    <TableCell><Badge variant={t.type === "INCOME" ? "success" : t.type === "EXPENSE" ? "destructive" : "outline"}>{transactionLabel(t.type)}</Badge></TableCell>
+                    <TableCell className={`text-right font-bold tabular ${t.type === "INCOME" ? "text-positive" : t.type === "EXPENSE" ? "text-negative" : ""}`}>
+                      {t.type === "EXPENSE" ? "−" : t.type === "INCOME" ? "+" : ""}{formatEuro(t.amount)}
+                    </TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          )}
+        </CardContent>
+      </Card>
+    </AppShell>
   );
 }

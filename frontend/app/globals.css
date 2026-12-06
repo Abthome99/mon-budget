@@ -2,4 +2,84 @@
 @tailwind components;
 @tailwind utilities;
 
-body { @apply bg-slate-50 text-slate-900 antialiased; }
+/* ============================================================
+   Mon Budget — design tokens (thème clair / sombre)
+   Palette FinTech : violet-indigo premium, emerald (positif),
+   rose (négatif), ambre (alerte).
+   ============================================================ */
+:root {
+  --background: 210 40% 98%;
+  --foreground: 222 47% 11%;
+  --card: 0 0% 100%;
+  --card-foreground: 222 47% 11%;
+  --popover: 0 0% 100%;
+  --popover-foreground: 222 47% 11%;
+  --primary: 244 95% 63%;          /* #6D5BFF style Stripe */
+  --primary-foreground: 0 0% 100%;
+  --secondary: 217 33% 95%;
+  --secondary-foreground: 222 47% 25%;
+  --muted: 217 33% 94%;
+  --muted-foreground: 220 9% 46%;
+  --accent: 244 95% 94%;
+  --accent-foreground: 244 60% 30%;
+  --destructive: 347 82% 56%;       /* rose */
+  --destructive-foreground: 0 0% 100%;
+  --success: 152 69% 40%;           /* emerald */
+  --success-foreground: 0 0% 100%;
+  --warning: 38 92% 50%;            /* ambre */
+  --warning-foreground: 0 0% 100%;
+  --border: 217 30% 88%;
+  --input: 217 30% 88%;
+  --ring: 244 95% 63%;
+  --radius: 0.85rem;
+}
+
+.dark {
+  --background: 224 35% 8%;          /* bleu-nuit profond */
+  --foreground: 217 33% 95%;
+  --card: 224 30% 12%;
+  --card-foreground: 217 33% 95%;
+  --popover: 224 30% 12%;
+  --popover-foreground: 217 33% 95%;
+  --primary: 244 95% 68%;
+  --primary-foreground: 224 35% 8%;
+  --secondary: 222 24% 18%;
+  --secondary-foreground: 217 33% 90%;
+  --muted: 222 24% 16%;
+  --muted-foreground: 218 15% 62%;
+  --accent: 244 40% 22%;
+  --accent-foreground: 244 95% 80%;
+  --destructive: 347 82% 62%;
+  --destructive-foreground: 224 35% 8%;
+  --success: 152 60% 48%;
+  --success-foreground: 224 35% 8%;
+  --warning: 38 92% 58%;
+  --warning-foreground: 224 35% 8%;
+  --border: 222 24% 20%;
+  --input: 222 24% 20%;
+  --ring: 244 95% 68%;
+}
+
+@layer base {
+  * { border-color: hsl(var(--border)); }
+  html { scroll-behavior: smooth; }
+  body {
+    @apply bg-background text-foreground antialiased;
+    font-feature-settings: 'cv02', 'cv03', 'cv04', 'tnum'; /* chiffres tabulaires pour les montants */
+  }
+  ::selection { @apply bg-primary/25; }
+}
+
+@layer utilities {
+  .card-hover { transition: box-shadow .25s ease, transform .25s ease, border-color .25s ease; }
+  .card-hover:hover { box-shadow: hsl(var(--ring) / 0.18) 0 6px 24px -8px; transform: translateY(-2px); border-color: hsl(var(--primary) / 0.35); }
+  .gradient-primary { background-image: linear-gradient(135deg, hsl(var(--primary)), hsl(292 85% 60%)); }
+  .text-positive { color: hsl(var(--success)); }
+  .text-negative { color: hsl(var(--destructive)); }
+  .tabular { font-variant-numeric: tabular-nums; }
+}
+
+/* Barres de défilement discrètes */
+::-webkit-scrollbar { width: 8px; height: 8px; }
+::-webkit-scrollbar-thumb { background: hsl(var(--muted)); border-radius: 4px; }
+::-webkit-scrollbar-thumb:hover { background: hsl(var(--muted-foreground) / 0.5); }

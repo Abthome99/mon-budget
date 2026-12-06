@@ -1,92 +1,108 @@
 "use client";
-// Budgets : limite prevue / consomme / restant / pourcentage + alertes 50/80/100 (4.6).
+// Mes budgets — MÊMES appels API (budgetsOverview, createBudget). Alertes 50/80/100 % conservées.
 import { useEffect, useState } from "react";
+import { motion } from "motion/react";
+import { Plus, PiggyBank, ShieldAlert } from "lucide-react";
 import { api } from "@/lib/api";
 import { formatEuro } from "@/lib/format";
-import { Card } from "@/components/Card";
-import { Sidebar } from "@/components/Sidebar";
+import { AppShell } from "@/components/AppShell";
+import { Card } from "@/components/ui/card";
+import { Input, Label, Select } from "@/components/ui/input";
+import { Button } from "@/components/ui/button";
+import { Badge } from "@/components/ui/badge";
+import { Progress } from "@/components/ui/progress";
+import { Dialog, DialogContent } from "@/components/ui/dialog";
 
 export default function BudgetsPage() {
   const [budgets, setBudgets] = useState<any[]>([]);
   const [categories, setCategories] = useState<any[]>([]);
   const [showForm, setShowForm] = useState(false);
+  const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
 
   useEffect(() => { load(); api.categories().then(setCategories).catch(() => {}); }, []);
-  async function load() { try { setBudgets(await api.budgetsOverview()); } catch { /* session */ } }
+
+  async function load() { try { setBudgets(await api.budgetsOverview()); setMsg(null); } catch { /* session */ } }
 
   async function onCreate(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
     const fd = new FormData(e.currentTarget);
-    await api.createBudget({
-      name: (fd.get("name") as string) || "Budget mensuel",
-      categoryId: fd.get("categoryId") || undefined,
-      amount: Number(fd.get("amount")),
-      startDate: fd.get("startDate"), endDate: fd.get("endDate"),
-    });
-    setShowForm(false); load();
+    try {
+      await api.createBudget({ name: (fd.get("name") as string) || "Budget mensuel", categoryId: (fd.get("categoryId") as string) || undefined, amount: Number(String(fd.get("amount")).replace(",", ".")), startDate: fd.get("startDate"), endDate: fd.get("endDate") });
+      setShowForm(false); setMsg({ ok: true, text: "Budget créé ✔" }); load();
+    } catch (err: any) { setMsg({ ok: false, text: err.message ?? "Création impossible." }); }
   }
 
-  function alerteFor(pct: number | null): { text: string; color: string } {
-    if (pct === null) return { text: "Budget nul", color: "text-slate-500" };
-    if (pct >= 100) return { text: "⚠ Depassement (" + pct.toFixed(0) + "%)", color: "text-red-600 font-semibold" };
-    if (pct >= 80) return { text: "⚠ Alerte preventive (" + pct.toFixed(0) + "%)", color: "text-amber-600 font-semibold" };
-    return { text: `OK (${pct?.toFixed(0)}%)`, color: "text-emerald-600" };
+  function statusOf(pct: number | null): { label: string; variant: "success" | "warning" | "destructive" | "outline"; color: string } {
+    if (pct === null) return { label: "Non calculable", variant: "outline", color: "bg-primary" };
+    if (pct >= 100) return { label: "Dépassement", variant: "destructive", color: "bg-destructive" };
+    if (pct >= 80) return { label: "Alerte préventive", variant: "warning", color: "bg-warning" };
+    return { label: "Dans les clous", variant: "success", color: "bg-primary" };
   }
 
   return (
-    <div className="flex min-h-screen bg-slate-50">
-      <Sidebar />
-      <main className="flex-1 p-4 md:p-8">
-        <div className="mb-6 flex items-center justify-between">
-          <h1 className="text-2xl font-bold text-slate-900">Mes budgets</h1>
-          <button onClick={() => setShowForm(true)} className="rounded-lg bg-indigo-600 px-4 py-2 text-sm font-semibold text-white hover:bg-indigo-700">+ Budget</button>
+    <AppShell>
+      <motion.div initial={{ opacity: 0, y: -8 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.4 }}>
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h1 className="text-2xl font-extrabold tracking-tight">Mes budgets</h1>
+            <p className="mt-1 text-sm text-muted-foreground">Seules les dépenses validées de la période sont comptabilisées (transferts exclus).</p>
+          </div>
+          <Button onClick={() => setShowForm(true)}><Plus className="h-4 w-4" aria-hidden /> Nouveau budget</Button>
         </div>
 
-        {showForm && (
-          <Card title="Nouveau budget" action={<button onClick={() => setShowForm(false)} aria-label="Fermer" className="text-slate-400 hover:text-red-600">✕</button>}>
-            <form onSubmit={onCreate} className="grid gap-3 sm:grid-cols-2">
-              <label>Nom<input name="name" placeholder="Budget mensuel" className="mt-1 w-full rounded-lg border border-slate-300 p-2" /></label>
-              <label>Categorie
-                <select name="categoryId" className="mt-1 w-full rounded-lg border border-slate-300 p-2">
-                  <option value="">Budget global</option>
-                  {categories.filter((c) => c.type === "EXPENSE").map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
-                </select>
-              </label>
-              <label>Limite (EUR)<input name="amount" required inputMode="decimal" pattern="^[0-9]+([.,][0-9]{1,2})?$" className="mt-1 w-full rounded-lg border border-slate-300 p-2" /></label>
-              <label>Debut<input name="startDate" type="date" required className="mt-1 w-full rounded-lg border border-slate-300 p-2" /></label>
-              <label>Fin<input name="endDate" type="date" required className="mt-1 w-full rounded-lg border border-slate-300 p-2" /></label>
-              <button type="submit" className="rounded-lg bg-indigo-600 px-4 py-2 font-semibold text-white hover:bg-indigo-700">Creer</button>
-            </form>
-          </Card>
-        )}
+        {msg && <div role={msg.ok ? "status" : "alert"} className={`mt-4 rounded-xl border p-3 text-sm ${msg.ok ? "border-success/30 bg-success/10 text-success" : "border-destructive/30 bg-destructive/10 text-destructive"}`}>{msg.text}</div>}
 
-        {budgets.length === 0 ? <p className="text-slate-500">Aucun budget actif pour la periode en cours.</p> : (
-          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-            {budgets.map((b) => {
+        {budgets.length === 0 ? (
+          <Card className="mt-6 py-14 text-center">
+            <PiggyBank className="mx-auto h-12 w-12 text-primary/60" aria-hidden />
+            <p className="mt-3 text-sm text-muted-foreground">Aucun budget actif pour la période en cours.</p>
+          </Card>
+        ) : (
+          <div className="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+            {budgets.map((b, i) => {
               const pct = b.consumptionPct as number | null;
-              const bar = Math.min(100, pct ?? 0);
-              const a = alerteFor(pct);
+              const st = statusOf(pct);
               return (
-                <Card key={b.id}>
-                  <div className="mb-2 flex items-start justify-between">
-                    <h2 className="font-semibold">{b.category?.name ?? b.name}</h2>
-                    <span className={`text-sm ${a.color}`}>{a.text}</span>
-                  </div>
-                  {/* Barre avec indication texte, pas uniquement une couleur (accessibilité). */}
-                  <div className="h-2 rounded-full bg-slate-200">
-                    <div className={`h-2 rounded-full ${bar >= 100 ? "bg-red-500" : bar >= 80 ? "bg-amber-500" : "bg-indigo-500"}`} style={{ width: `${bar}%` }} />
-                  </div>
-                  <dl className="mt-3 grid grid-cols-3 gap-2 text-sm">
-                    <div><dt className="text-slate-500">Limite</dt><dd>{formatEuro(b.amount)}</dd></div>
-                    <div><dt className="text-slate-500">Consomme</dt><dd>{formatEuro(b.spent ?? 0)}</dd></div>
-                    <div><dt className="text-slate-500">Reste</dt><dd className={(b.remaining ?? 0) < 0 ? "font-semibold text-red-600" : ""}>{formatEuro(b.remaining ?? 0)}</dd></div>
-                  </dl>
-                </Card>
+                <motion.div key={b.id} initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: i * 0.07, duration: 0.4 }}>
+                  <Card className="p-5">
+                    <div className="mb-3 flex items-start justify-between gap-2">
+                      <h2 className="truncate text-sm font-bold">{b.category?.name ?? b.name}</h2>
+                      <Badge variant={st.variant}>{st.label}{pct !== null ? ` · ${pct.toFixed(0)} %` : ""}</Badge>
+                    </div>
+                    <Progress value={pct ?? 0} indicatorClassName={st.color} aria-label={`Consommation du budget ${b.category?.name ?? b.name}`} />
+                    <dl className="mt-4 grid grid-cols-3 gap-2 text-center text-xs">
+                      <div><dt className="text-muted-foreground">Limite</dt><dd className="mt-0.5 font-bold tabular">{formatEuro(b.amount)}</dd></div>
+                      <div><dt className="text-muted-foreground">Consommé</dt><dd className="mt-0.5 font-bold tabular">{formatEuro(b.spent ?? 0)}</dd></div>
+                      <div><dt className="text-muted-foreground">Reste</dt><dd className={`mt-0.5 font-bold tabular ${(b.remaining ?? 0) < 0 ? "text-negative" : "text-positive"}`}>{formatEuro(b.remaining ?? 0)}</dd></div>
+                    </dl>
+                  </Card>
+                </motion.div>
               );
             })}
           </div>
         )}
-      </main>
-    </div>
+
+        {/* Modal création budget */}
+        <Dialog open={showForm} onOpenChange={setShowForm}>
+          <DialogContent title="Nouveau budget" description="Budget global (sans catégorie) ou budgétaire par catégorie.">
+            <form onSubmit={onCreate} className="mt-4 grid gap-4 sm:grid-cols-2">
+              <div><Label htmlFor="b-name">Nom</Label><Input id="b-name" name="name" placeholder="Budget mensuel" /></div>
+              <div><Label htmlFor="b-cat">Catégorie</Label>
+                <Select id="b-cat" name="categoryId" defaultValue="">
+                  <option value="">Budget global</option>
+                  {categories.filter((c) => c.type === "EXPENSE").map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+                </Select>
+              </div>
+              <div><Label htmlFor="b-amt">Limite (EUR) *</Label><Input id="b-amt" name="amount" required inputMode="decimal" pattern="^[0-9]+([.,][0-9]{1,2})?$" placeholder="400.00" /></div>
+              <div className="grid grid-cols-2 gap-2">
+                <div><Label htmlFor="b-start">Début *</Label><Input id="b-start" name="startDate" type="date" required /></div>
+                <div><Label htmlFor="b-end">Fin *</Label><Input id="b-end" name="endDate" type="date" required /></div>
+              </div>
+              <Button type="submit" className="sm:col-span-2">Créer le budget</Button>
+            </form>
+          </DialogContent>
+        </Dialog>
+      </motion.div>
+    </AppShell>
   );
 }

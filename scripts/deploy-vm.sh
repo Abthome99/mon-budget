@@ -28,17 +28,29 @@ ENVFILE
   echo "✓ Fichier .env créé avec des secrets aléatoires (droits 600)."
 fi
 
-# --- 3. Certificat SSL interne si demandé (sinon HTTP simple pour tests) ---
+# --- 3. Mode d'accès : HTTPS (certificat auto-signé) ou HTTP interne (défaut) ---
+# On choisit le fichier de config nginx monté par docker-compose via NGINX_CONF,
+# au lieu de modifier les fichiers en place (évite les états incohérents après git pull).
+set_nginx_conf() {
+  if grep -q '^NGINX_CONF=' .env 2>/dev/null; then
+    sed -i "s|^NGINX_CONF=.*|NGINX_CONF=$1|" .env
+  else
+    echo "NGINX_CONF=$1" >> .env
+  fi
+}
+
 if [ "${1:-}" = "--with-ssl" ]; then
   mkdir -p nginx/certs
-  openssl req -x509 -newkey rsa:4096 -nodes -days 365 \
-    -keyout nginx/certs/mon-budget.key -out nginx/certs/mon-budget.crt \
-    -subj "/CN=mon-budget"
-  echo "✓ Certificat auto-signé généré (à remplacer par un vrai cert en production)."
+  if [ ! -f nginx/certs/mon-budget.crt ]; then
+    openssl req -x509 -newkey rsa:4096 -nodes -days 365 \
+      -keyout nginx/certs/mon-budget.key -out nginx/certs/mon-budget.crt \
+      -subj "/CN=mon-budget"
+    echo "✓ Certificat auto-signé généré (à remplacer par un vrai cert en production)."
+  fi
+  set_nginx_conf "./nginx/nginx.conf"
 else
-  # Version HTTP pour accès interne rapide : bascule sur le port 80 sans SSL.
-  sed -i 's/listen 443 ssl;/listen 80;/' nginx/nginx.conf
-  sed -i '/ssl_certificate/d' nginx/nginx.conf
+  # Mode HTTP interne : aucun certificat requis, accès direct sur le port 80.
+  set_nginx_conf "./nginx/nginx-http.conf"
 fi
 
 # --- 4. Build et démarrage ---

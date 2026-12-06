@@ -17,7 +17,7 @@ export class AccountsService {
 
   async create(userId: string, dto: CreateAccountDto) {
     // RG-011 : V1 en EUR uniquement.
-    if (dto.type !== AccountType.OTHER && dto.description?.length > 500) {
+    if ((dto.description?.length ?? 0) > 500) {
       throw new BadRequestException('Description trop longue.');
     }
     return this.prisma.account.create({

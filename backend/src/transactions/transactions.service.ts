@@ -128,7 +128,8 @@ export class TransactionsService {
         },
       });
       const spent = Number(spentAgg._sum.amount ?? 0);
-      const pct = b.amount > 0 ? Math.round((spent / Number(b.amount)) * 100) : null;
+      const budgetAmount = Number(b.amount); // Prisma Decimal -> number pour la comparaison
+      const pct = budgetAmount > 0 ? Math.round((spent / budgetAmount) * 100) : null;
       if (pct === null) continue;
       let message: string | null = null;
       if (pct >= 100) message = `Budget dépassé : ${spent.toFixed(2)} € sur ${Number(b.amount).toFixed(2)} € (${pct} %).`;

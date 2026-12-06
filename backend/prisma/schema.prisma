@@ -41,6 +41,7 @@ model User {
   notifications       Notification[]
   attachments         Attachment[]
   auditLogs           AuditLog[]
+  sessions            Session[]
 
   @@map("users")
 }
@@ -81,7 +82,10 @@ model Account {
   updatedAt      DateTime  @updatedAt @map("updated_at") @db.Timestamptz
 
   user         User            @relation(fields: [userId], references: [id], onDelete: Cascade)
-  transactions Transaction[]
+  // Deux relations vers Account via Transaction (source / destination) : les deux listes portent le même nom que côté Transaction.
+  transactionsSource      Transaction[] @relation("TxSourceAccount")
+  transactionsDestination Transaction[] @relation("TxTargetAccount")
+  importBatches           ImportBatch[] // lots d'import rattachés à ce compte (traçabilité RG-012)
 
   @@index([userId])
   @@map("accounts")
@@ -147,8 +151,8 @@ model Transaction {
   type            TransactionType
   amount          Decimal           @db.Decimal(15, 2) // strictement positif (contrainte ci-dessous)
   description     String?           @db.Text // libellé / description
-  transactionDate Date              @map("transaction_date") @db.Date // conservée telle que fournie par la banque (RG dates)
-  valueDate       Date?             @map("value_date") @db.Date
+  transactionDate DateTime               @map("transaction_date") @db.Date // conservée telle que fournie par la banque (RG dates)
+  valueDate       DateTime ?             @map("value_date") @db.Date
   source          TransactionSource @default(MANUAL)
   status          TransactionStatus @default(PENDING)
   externalReference String?         @map("external_reference") @db.VarChar(255)
@@ -182,9 +186,9 @@ model Budget {
   userId     String    @map("user_id") @db.Uuid
   categoryId String?   @map("category_id") @db.Uuid // null = budget global mensuel
   name       String    @default("Budget mensuel") @db.VarChar(100)
-  amount     Decimal   @db.Decimal(15, 2) @positive // montant prévu ; > 0 (évite division par zéro)
-  periodStart Date     @map("start_date") @db.Date
-  periodEnd    Date    @map("end_date") @db.Date
+  amount     Decimal   @db.Decimal(15, 2) // montant prévu ; validation > 0 faite au niveau du DTO/service
+  startDate DateTime      @map("start_date") @db.Date // aligné avec le code service/frontend
+  endDate    DateTime     @map("end_date") @db.Date
   alertThresholds String @default("80,100") // seuils d'alerte (JSON simple "80,100")
   createdAt  DateTime  @default(now()) @map("created_at") @db.Timestamptz
   updatedAt  DateTime  @updatedAt @map("updated_at") @db.Timestamptz
@@ -211,7 +215,7 @@ model SavingsGoal {
   userId        String   @map("user_id") @db.Uuid
   name          String   @db.VarChar(100)
   targetAmount  Decimal  @db.Decimal(15, 2) // montant cible > 0
-  targetDate    Date?    @map("target_date") @db.Date
+  targetDate    DateTime ?    @map("target_date") @db.Date
   status        SavingsGoalStatus @default(ACTIVE)
   createdAt     DateTime @default(now()) @map("created_at") @db.Timestamptz
   updatedAt     DateTime @updatedAt @map("updated_at") @db.Timestamptz
@@ -227,7 +231,7 @@ model SavingsContribution {
   id               String   @id @default(uuid()) @db.Uuid
   goalId           String   @map("goal_id") @db.Uuid
   amount           Decimal  @db.Decimal(15, 2)
-  contributionDate Date     @map("contribution_date") @db.Date
+  contributionDate DateTime      @map("contribution_date") @db.Date
   transactionId    String?  @map("transaction_id") @db.Uuid // si la contribution correspond à un transfert réel
   note             String?  @db.Text
   createdAt        DateTime @default(now()) @map("created_at") @db.Timestamptz

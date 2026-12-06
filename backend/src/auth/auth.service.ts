@@ -86,7 +86,7 @@ export class AuthService {
     await this.prisma.$transaction(async (tx) => {
       await tx.session.deleteMany({ where: { userId } });
       await tx.notification.deleteMany({ where: { userId } });
-      await tx.attachments.deleteMany({ where: { userId } });
+      await tx.attachment.deleteMany({ where: { userId } });
       await tx.auditLog.updateMany({ where: { userId }, data: { userId: null } });
       await tx.user.update({ where: { id: userId }, data: { deletedAt: new Date(), emailVerifiedAt: null, passwordHash: '' } });
     });

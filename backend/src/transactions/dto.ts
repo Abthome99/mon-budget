@@ -35,6 +35,7 @@ export class UpdateTransactionDto {
   @IsOptional() @IsUUID() destinationAccountId?: string;
   @IsOptional() @IsUUID() categoryId?: string;
   @IsOptional() @IsISO8601() transactionDate?: string;
+  @IsOptional() @IsISO8601() valueDate?: string;
   @IsOptional() @IsString() @MaxLength(255) description?: string;
   @IsOptional() @IsEnum(TransactionStatus) status?: TransactionStatus;
 }

@@ -52,6 +52,7 @@ describe('computeAccountBalance', () => {
       ],
       ACC,
     );
-    expect(r.balance).toBe(2814.5);
+    // 100 + 2500 - 85.5 - 300 (sortant) + 45 (entrant) = 2259.5
+    expect(r.balance).toBe(2259.5);
   });
 });

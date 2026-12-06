@@ -107,11 +107,16 @@ export class ImportsService {
       select: { id: true, transactionDate: true, amount: true, description: true, externalReference: true, dedupeHash: true },
     });
 
-    return rows.map((r, i) => {
+    // Le parseur ne retient que des lignes avec date et montant valides : on resserre le type pour TS.
+    const validRows = rows.filter((r): r is ParsedRow & { date: string; amount: number } =>
+      r.date !== null && r.amount !== null,
+    );
+
+    return validRows.map((r, i) => {
       const hash = buildDedupeHash({
         accountId,
-        transactionDate: r.date,
-        amount: Math.abs(r.amount),
+        transactionDate: r.date as string,
+        amount: Math.abs(r.amount as number),
         label: r.label,
         externalReference: r.externalReference,
       });
@@ -119,7 +124,7 @@ export class ImportsService {
       const similarOf = existing
         .filter((t) => !existingRow || t.id !== existingRow.id)
         .filter((t) => Math.abs(+t.transactionDate - +new Date(`${r.date}T12:00:00Z`)) <= 3 * 86400000)
-        .filter((t) => Math.round(Math.abs(Number(t.amount) - Math.abs(r.amount)) * 100) === 0)
+        .filter((t) => Math.round(Math.abs(Number(t.amount) - Math.abs(r.amount as number)) * 100) === 0)
         .map((t) => t.id);
 
       return {
@@ -154,7 +159,7 @@ export class ImportsService {
     );
 
     let imported = 0, skipped = 0, rejected = 0;
-    const toCreate = [];
+    const toCreate: any[] = []; // typé explicitement (TS strict : pas d'inférence implicite)
     for (const idx of selectedIndexes) {
       const r = rows[idx];
       if (!r || !r.date || r.amount === null || Number.isNaN(Number(r.amount))) { rejected++; continue; }

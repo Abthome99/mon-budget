@@ -1,5 +1,5 @@
 // Contrôleur comptes : CRUD, solde, archivage et transferts internes.
-import { Body, Controller, Get, Param, ParseUUIDPipe, Patch, Post, Req, UseGuards } from '@nestjs/common';
+import { Body, Controller, Delete, Get, Param, ParseUUIDPipe, Patch, Post, Req, UseGuards } from '@nestjs/common';
 import { ApiOperation, ApiTags } from '@nestjs/swagger';
 import { SessionGuard } from '../common/session.guard';
 import type { AuthenticatedRequest } from '../common/session.guard';

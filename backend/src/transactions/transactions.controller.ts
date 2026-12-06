@@ -1,5 +1,5 @@
 // API transactions (6.3) : liste filtrée paginée, CRUD et export CSV exploitable (REC-10).
-import { Body, Controller, Delete, Get, Param, ParseUUIDPipe, Post, Query, Req, Res, UseGuards } from '@nestjs/common';
+import { Body, Controller, Delete, Get, Param, ParseUUIDPipe, Patch, Post, Query, Req, Res, UseGuards } from '@nestjs/common';
 import { ApiOperation, ApiTags } from '@nestjs/swagger';
 import { Response } from 'express';
 import { SessionGuard } from '../common/session.guard';

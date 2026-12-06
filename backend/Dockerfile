@@ -22,4 +22,5 @@ COPY --from=build /app/prisma ./prisma
 COPY package*.json ./
 USER node
 EXPOSE 3001
-CMD ["node", "dist/main.js"]
+# La sortie de `nest build` est dist/src/... (tsconfig inclut aussi prisma/).
+CMD ["node", "dist/src/main.js"]

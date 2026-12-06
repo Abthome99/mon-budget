@@ -7,6 +7,9 @@
 
 generator client {
   provider = "prisma-client-js"
+  // Double sécurité engines : natif (OpenSSL détecté) + fallback OpenSSL 1.1
+  // si la détection échoue dans l'image runtime (cf. Dockerfile backend).
+  binaryTargets = ["native", "debian-openssl-1.1.x"]
 }
 
 datasource db {

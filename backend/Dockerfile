@@ -18,6 +18,10 @@ RUN npx prisma generate && npm run build
 # MÊME base Debian que le builder : les moteurs Prisma téléchargés au build sont glibc,
 # pas musl - indispensable pour la cohérence runtime.
 FROM node:20-bookworm-slim
+# CRITIQUE : sans libssl dans l'image finale, Prisma ne peut pas détecter la version
+# d'OpenSSL au runtime et retombe sur un engine absent (PrismaClientInitializationError).
+RUN apt-get update && apt-get install -y --no-install-recommends openssl ca-certificates \
+    && rm -rf /var/lib/apt/lists/*
 WORKDIR /app
 ENV NODE_ENV=production
 COPY --from=build /app/node_modules ./node_modules

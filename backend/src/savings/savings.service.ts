@@ -59,13 +59,15 @@ export class SavingsService {
     });
 
     // Progression mise à jour ; marquage automatique si cible atteinte.
+    // NB : findUnique ci-dessous est exécuté APRÈS la création de la contribution,
+    // donc `goal.contributions` la contient DÉJÀ — ne pas la ré-ajouter (double comptage).
     const goal = await this.prisma.savingsGoal.findUnique({ where: { id: goalId }, include: { contributions: true } });
     const saved = goal!.contributions.reduce((s, c) => s + Number(c.amount), 0);
     if (saved >= Number(goal!.targetAmount) && goal!.status === 'ACTIVE') {
       await this.prisma.savingsGoal.update({ where: { id: goalId }, data: { status: 'COMPLETED' } });
     }
 
-    return this.withProgress({ ...goal, contributions: [...goal!.contributions, contribution] });
+    return this.withProgress(goal);
   }
 
   async progress(userId: string, goalId: string) {

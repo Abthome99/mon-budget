@@ -182,10 +182,14 @@ export class ImportsService {
         amount: Math.abs(r.amount),
         transactionDate: new Date(`${r.date}T12:00:00Z`), // midi UTC : préserve la date civile sans décalage TZ
         source: 'IMPORT' as const,
-        status: 'PENDING' as const, // RG-007 : importé = à vérifier avant comptabilisation définitive
+        // La confirmation par l'utilisateur (après prévisualisation des doublons) vaut
+        // validation : les opérations importées sont immédiatement comptabilisées
+        // dans les soldes et statistiques (REC-04 / REC-06). Un lot reste annulable via POST /imports/:id/cancel.
+        status: 'VALIDATED' as const,
         description: r.label,
         externalReference: r.externalReference,
         dedupeHash: hash,
+        importBatchId: batch.id, // RG-012 traçabilité + indispensable à l'annulation du lot (POST /imports/:id/cancel)
       });
       imported++;
     }

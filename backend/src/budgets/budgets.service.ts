@@ -2,6 +2,7 @@
 // transferts exclus (RG-005/RG-006), remboursements signalés séparément (7.6).
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
+import { TransactionsService } from '../transactions/transactions.service';
 import { budgetConsumption } from '../finance/balance.rules';
 
 export interface BudgetInput {
@@ -14,7 +15,10 @@ export interface BudgetInput {
 
 @Injectable()
 export class BudgetsService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly alerts: TransactionsService,
+  ) {}
 
   async list(userId: string) {
     const budgets = await this.prisma.budget.findMany({ where: { userId }, include: { category: true } });
@@ -24,7 +28,7 @@ export class BudgetsService {
   async create(userId: string, dto: BudgetInput) {
     if (!(dto.amount > 0)) throw new BadRequestException('Le montant du budget doit être positif.');
     if (new Date(dto.startDate) > new Date(dto.endDate)) throw new BadRequestException('Dates de période invalides.');
-    return this.prisma.budget.create({
+    const created = await this.prisma.budget.create({
       data: {
         userId,
         categoryId: dto.categoryId ?? null,
@@ -34,12 +38,18 @@ export class BudgetsService {
         endDate: new Date(dto.endDate),
       },
     });
+    // Section 3.7 « Recevoir des alertes » : un budget créé sur une période déjà entamée
+    // doit déclencher immédiatement l'évaluation des seuils (80 % / 100 %).
+    this.alerts.evaluateBudgetAlerts(userId, new Date().toISOString()).catch(() => undefined);
+    return created;
   }
 
   async update(userId: string, id: string, dto: Partial<BudgetInput>) {
     const existing = await this.prisma.budget.findFirst({ where: { id, userId } });
     if (!existing) throw new NotFoundException('Budget introuvable ou accès refusé.');
-    return this.prisma.budget.update({ where: { id }, data: dto as any });
+    const updated = await this.prisma.budget.update({ where: { id }, data: dto as any });
+    this.alerts.evaluateBudgetAlerts(userId, new Date().toISOString()).catch(() => undefined);
+    return updated;
   }
 
   async remove(userId: string, id: string) {

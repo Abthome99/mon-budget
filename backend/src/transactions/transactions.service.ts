@@ -80,7 +80,7 @@ export class TransactionsService {
     });
 
     // RG-009 : toute opération met à jour les indicateurs ; déclenche l'évaluation des budgets.
-    this.evaluateBudgets(userId, dto.transactionDate).catch(() => undefined);
+    this.evaluateBudgetAlerts(userId, dto.transactionDate).catch(() => undefined);
     return tx;
   }
 
@@ -98,7 +98,7 @@ export class TransactionsService {
         modifiedAt: new Date(), // sert à l'annulation conditionnelle d'un lot (4.7)
       },
     });
-    this.evaluateBudgets(userId, existing.transactionDate.toISOString()).catch(() => undefined);
+    this.evaluateBudgetAlerts(userId, existing.transactionDate.toISOString()).catch(() => undefined);
     return updated;
   }
 
@@ -106,12 +106,16 @@ export class TransactionsService {
     const existing = await this.prisma.transaction.findFirst({ where: { id, userId } });
     if (!existing) throw new NotFoundException('Transaction introuvable ou accès refusé.');
     await this.prisma.transaction.delete({ where: { id } }); // attachments en cascade
-    this.evaluateBudgets(userId, existing.transactionDate.toISOString()).catch(() => undefined);
+    this.evaluateBudgetAlerts(userId, existing.transactionDate.toISOString()).catch(() => undefined);
     return { deleted: true, id };
   }
 
-  /** Vérifie les budgets dont la période couvre la date et déclenche alertes (50/80/100 %). */
-  private async evaluateBudgets(userId: string, txDateISO: string) {
+  /**
+   * Vérifie les budgets couvrant la date et déclenche les alertes (seuils 80/100 %).
+   * Public : appelé aussi par BudgetsService à la création/modification d'un budget
+   * (une alerte doit exister même sans nouvelle transaction, section 3.7 « Recevoir des alertes »).
+   */
+  async evaluateBudgetAlerts(userId: string, txDateISO: string) {
     const txDate = new Date(txDateISO);
     const budgets = await this.prisma.budget.findMany({ where: { userId } });
     for (const b of budgets) {

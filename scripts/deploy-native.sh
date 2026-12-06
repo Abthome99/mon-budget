@@ -169,6 +169,13 @@ ln -sf /etc/nginx/sites-available/mon-budget /etc/nginx/sites-enabled/mon-budget
 rm -f /etc/nginx/sites-enabled/default   # évite le conflit de default_server
 nginx -t && systemctl reload nginx || systemctl restart nginx
 
+# ---------------------------------------------------------------------
+# Compte admin initial : créé automatiquement (idempotent) avec un mot
+# de passe aléatoire affiché UNE seule fois + copié dans admin-credentials.txt.
+# ---------------------------------------------------------------------
+green "==> Création du compte administrateur initial..."
+bash "$APP_DIR/scripts/create-admin.sh" || yellow "    (Compte admin non créé — relancez : bash scripts/create-admin.sh)"
+
 IP_ADDR=$(hostname -I 2>/dev/null | awk '{print $1}')
 echo ""
 green "============================================================="

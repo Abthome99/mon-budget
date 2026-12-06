@@ -25,3 +25,6 @@ pgdata/
 # Artefacts de build/lock générés localement (ne pas versionner : registre VM potentiellement filtré)
 package-lock.json
 *.tsbuildinfo
+
+# Identifiants générés à l'installation — JAMAIS dans git
+admin-credentials.txt

@@ -1,7 +1,10 @@
 # Backend NestJS - build multi-stage + image finale slim sans dev dependencies.
-FROM node:20-alpine AS build
-# Toolchain pour les modules natifs (argon2) si aucun prébuild musl n'existe.
-RUN apk add --no-cache python3 make g++
+# Debian bookworm-slim au lieu de Alpine : le moteur Prisma (linux-musl)
+# échoue avec "libssl.so.1.1: No such file or directory" sur Alpine/OpenSSL 3.x.
+FROM node:20-bookworm-slim AS build
+# Toolchain pour les modules natifs (argon2) si un prébuild binaire n'est pas utilisé.
+RUN apt-get update && apt-get install -y --no-install-recommends python3 make g++ ca-certificates \
+    && rm -rf /var/lib/apt/lists/*
 WORKDIR /app
 COPY package*.json ./
 # npm install (et non npm ci) : le dépôt ne contient pas de package-lock.json,
@@ -12,7 +15,9 @@ COPY tsconfig*.json nest-cli.json ./
 COPY src ./src
 RUN npx prisma generate && npm run build
 
-FROM node:20-alpine
+# MÊME base Debian que le builder : les moteurs Prisma téléchargés au build sont glibc,
+# pas musl - indispensable pour la cohérence runtime.
+FROM node:20-bookworm-slim
 WORKDIR /app
 ENV NODE_ENV=production
 COPY --from=build /app/node_modules ./node_modules

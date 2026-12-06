@@ -21,3 +21,7 @@ tmp/
 pgdata/
 *.dump
 *.sql.gz
+
+# Artefacts de build/lock générés localement (ne pas versionner : registre VM potentiellement filtré)
+package-lock.json
+*.tsbuildinfo

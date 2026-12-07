@@ -44,6 +44,12 @@ export class AccountsController {
     return this.service.archive(req.userId!, id);
   }
 
+  @Post(':id/restore')
+  @ApiOperation({ summary: 'Restaurer un compte archivé' })
+  restore(@Req() req: AuthenticatedRequest, @Param('id', ParseUUIDPipe) id: string) {
+    return this.service.restore(req.userId!, id);
+  }
+
   @Get(':id/balance')
   @ApiOperation({ summary: 'Consulter le solde' })
   balance(@Req() req: AuthenticatedRequest, @Param('id', ParseUUIDPipe) id: string) {

@@ -67,13 +67,35 @@ export class SavingsService {
       await this.prisma.savingsGoal.update({ where: { id: goalId }, data: { status: 'COMPLETED' } });
     }
 
-    return this.withProgress(goal);
+    // Additionatif : renvoie aussi la contribution créée (utile pour son id côté client).
+    return { ...this.withProgress(goal), contribution };
   }
 
   async progress(userId: string, goalId: string) {
     const g = await this.prisma.savingsGoal.findFirst({ where: { id: goalId, userId }, include: { contributions: true } });
     if (!g) throw new NotFoundException('Objectif introuvable ou accès refusé.');
     return this.withProgress(g);
+  }
+
+  // Suppression d'une contribution manuelle (CRUD complet type Firefly III).
+  // La propriété du goal est vérifiée via assertOwned ; si la cible n'est plus atteinte,
+  // l'objectif COMPLETED repasse en ACTIVE pour rester cohérent.
+  async removeContribution(userId: string, goalId: string, contributionId: string) {
+    await this.assertOwned(userId, goalId);
+    const existing = await this.prisma.savingsContribution.findFirst({
+      where: { id: contributionId, goalId },
+      select: { id: true },
+    });
+    if (!existing) throw new NotFoundException('Contribution introuvable ou accès refusé.');
+
+    await this.prisma.savingsContribution.delete({ where: { id: existing.id } });
+
+    const g = await this.prisma.savingsGoal.findUnique({ where: { id: goalId }, include: { contributions: true } });
+    const saved = (g?.contributions ?? []).reduce((s, c) => s + Number(c.amount), 0);
+    if (g && g.status === 'COMPLETED' && saved < Number(g.targetAmount)) {
+      await this.prisma.savingsGoal.update({ where: { id: goalId }, data: { status: 'ACTIVE' } });
+    }
+    return this.withProgress(g!);
   }
 
   private async assertOwned(userId: string, goalId: string) {

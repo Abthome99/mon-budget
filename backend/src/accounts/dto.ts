@@ -27,6 +27,12 @@ export class UpdateAccountDto {
   @IsOptional() @IsString() @MaxLength(100) name?: string;
   @IsOptional() @IsEnum(AccountType) type?: AccountType;
   @IsOptional() @IsString() description?: string;
+
+  // Permet de corriger le solde initial d'un compte saisi manuellement.
+  // Le solde est toujours recalculé à la lecture (initial + opérations), donc sûr.
+  @IsOptional() @Matches(/^\d+(\.\d{1,2})?$/, { message: 'initialBalance doit être un montant décimal valide.' })
+  initialBalance?: string;
+
 }
 
 export class CreateTransferDto {

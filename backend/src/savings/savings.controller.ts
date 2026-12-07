@@ -30,6 +30,11 @@ export class SavingsController {
     return this.service.addContribution(req.userId!, id, dto);
   }
 
+  @Delete(':id/contributions/:cid') // suppression d'une contribution (CRUD complet)
+  removeContribution(@Req() req: AuthenticatedRequest, @Param('id', ParseUUIDPipe) id: string, @Param('cid', ParseUUIDPipe) cid: string) {
+    return this.service.removeContribution(req.userId!, id, cid);
+  }
+
   @Get(':id/progress')
   progress(@Req() req: AuthenticatedRequest, @Param('id', ParseUUIDPipe) id: string) {
     return this.service.progress(req.userId!, id);

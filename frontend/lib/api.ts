@@ -34,6 +34,9 @@ export const api = {
   // Comptes
   accounts: (includeArchived = false) => request<any[]>(`/api/accounts${includeArchived ? "?archived=1" : ""}`),
   createAccount: (body: any) => request<any>("/api/accounts", { method: "POST", body: JSON.stringify(body) }),
+  updateAccount: (id: string, body: any) => request<any>(`/api/accounts/${id}`, { method: "PATCH", body: JSON.stringify(body) }),
+  archiveAccount: (id: string) => request<any>(`/api/accounts/${id}`, { method: "DELETE" }), // archivage logique (conserve l'historique)
+  restoreAccount: (id: string) => request<any>(`/api/accounts/${id}/restore`, { method: "POST" }),
   accountBalance: (id: string) => request<{ balance: number }>(`/api/accounts/${id}/balance`),
   transfer: (body: any) => request<any>("/api/accounts/transfers", { method: "POST", body: JSON.stringify(body) }),
 
@@ -43,6 +46,7 @@ export const api = {
     return request<any>(`/api/transactions?${qs}`);
   },
   createTransaction: (body: any) => request<any>("/api/transactions", { method: "POST", body: JSON.stringify(body) }),
+  updateTransaction: (id: string, body: any) => request<any>(`/api/transactions/${id}`, { method: "PATCH", body: JSON.stringify(body) }),
   deleteTransaction: (id: string) => request<any>(`/api/transactions/${id}`, { method: "DELETE" }),
 
   // Catégories
@@ -51,7 +55,10 @@ export const api = {
 
   // Budgets
   budgetsOverview: () => request<any[]>("/api/budgets/overview"),
+  budgets: () => request<any[]>("/api/budgets"), // tous les budgets, y compris période écoulée
   createBudget: (body: any) => request<any>("/api/budgets", { method: "POST", body: JSON.stringify(body) }),
+  updateBudget: (id: string, body: any) => request<any>(`/api/budgets/${id}`, { method: "PATCH", body: JSON.stringify(body) }),
+  deleteBudget: (id: string) => request<any>(`/api/budgets/${id}`, { method: "DELETE" }),
 
   // Import
   uploadImport: async (file: File, accountId: string) => {
@@ -71,7 +78,10 @@ export const api = {
   // Épargne
   savingsGoals: () => request<any[]>("/api/savings-goals"),
   createSavingsGoal: (body: any) => request<any>("/api/savings-goals", { method: "POST", body: JSON.stringify(body) }),
+  updateSavingsGoal: (id: string, body: any) => request<any>(`/api/savings-goals/${id}`, { method: "PATCH", body: JSON.stringify(body) }),
+  archiveSavingsGoal: (id: string) => request<any>(`/api/savings-goals/${id}`, { method: "DELETE" }), // archivage (conserve les contributions)
   addContribution: (goalId: string, body: any) => request<any>(`/api/savings-goals/${goalId}/contributions`, { method: "POST", body: JSON.stringify(body) }),
+  deleteContribution: (goalId: string, contributionId: string) => request<any>(`/api/savings-goals/${goalId}/contributions/${contributionId}`, { method: "DELETE" }),
 
   // Statistiques / rapports
   statsOverview: (params: Record<string, string>) => request<any>(`/api/statistics/overview?${new URLSearchParams(params)}`),

@@ -1,11 +1,12 @@
 "use client";
-// Mes budgets — MÊMES appels API (budgetsOverview, createBudget). Alertes 50/80/100 % conservées.
+// Mes budgets — CRUD complet (création, modification, suppression). Alertes 50/80/100 % conservées.
 import { useEffect, useState } from "react";
 import { motion } from "motion/react";
-import { Plus, PiggyBank, ShieldAlert } from "lucide-react";
+import { Plus, Pencil, Trash2, PiggyBank } from "lucide-react";
 import { api } from "@/lib/api";
 import { formatEuro } from "@/lib/format";
 import { AppShell } from "@/components/AppShell";
+import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { Card } from "@/components/ui/card";
 import { Input, Label, Select } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
@@ -17,20 +18,37 @@ export default function BudgetsPage() {
   const [budgets, setBudgets] = useState<any[]>([]);
   const [categories, setCategories] = useState<any[]>([]);
   const [showForm, setShowForm] = useState(false);
+  const [editingBudget, setEditingBudget] = useState<any | null>(null);
+  const [deleteId, setDeleteId] = useState<string | null>(null);
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
 
   useEffect(() => { load(); api.categories().then(setCategories).catch(() => {}); }, []);
 
-  async function load() { try { setBudgets(await api.budgetsOverview()); setMsg(null); } catch { /* session */ } }
+  async function load() { try { setBudgets(await api.budgets()); setMsg(null); } catch { /* session */ } }
 
-  async function onCreate(e: React.FormEvent<HTMLFormElement>) {
+  async function onSubmit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
     const fd = new FormData(e.currentTarget);
+    const body: any = {
+      name: (fd.get("name") as string) || undefined,
+      categoryId: (fd.get("categoryId") as string) || null,
+      amount: Number(String(fd.get("amount")).replace(",", ".")),
+      startDate: fd.get("startDate"), endDate: fd.get("endDate"),
+    };
     try {
-      await api.createBudget({ name: (fd.get("name") as string) || "Budget mensuel", categoryId: (fd.get("categoryId") as string) || undefined, amount: Number(String(fd.get("amount")).replace(",", ".")), startDate: fd.get("startDate"), endDate: fd.get("endDate") });
-      setShowForm(false); setMsg({ ok: true, text: "Budget créé ✔" }); load();
-    } catch (err: any) { setMsg({ ok: false, text: err.message ?? "Création impossible." }); }
+      if (editingBudget) await api.updateBudget(editingBudget.id, body);
+      else await api.createBudget(body);
+      setShowForm(false); setEditingBudget(null); setMsg({ ok: true, text: editingBudget ? "Budget modifié ✔" : "Budget créé ✔" }); load();
+    } catch (err: any) { setMsg({ ok: false, text: err.message ?? "Opération impossible." }); }
   }
+
+  async function onDelete() {
+    if (!deleteId) return;
+    try { await api.deleteBudget(deleteId); setDeleteId(null); setMsg({ ok: true, text: "Budget supprimé ✔" }); load(); }
+    catch (err: any) { setMsg({ ok: false, text: err.message ?? "Suppression impossible." }); }
+  }
+
+  function openEdit(b: any) { setEditingBudget(b); setShowForm(true); }
 
   function statusOf(pct: number | null): { label: string; variant: "success" | "warning" | "destructive" | "outline"; color: string } {
     if (pct === null) return { label: "Non calculable", variant: "outline", color: "bg-primary" };
@@ -39,15 +57,17 @@ export default function BudgetsPage() {
     return { label: "Dans les clous", variant: "success", color: "bg-primary" };
   }
 
+  const dateInput = (v: any, field: string) => v ? new Date(v).toISOString().slice(0, 10) : "";
+
   return (
     <AppShell>
       <motion.div initial={{ opacity: 0, y: -8 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.4 }}>
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
             <h1 className="text-2xl font-extrabold tracking-tight">Mes budgets</h1>
-            <p className="mt-1 text-sm text-muted-foreground">Seules les dépenses validées de la période sont comptabilisées (transferts exclus).</p>
+            <p className="mt-1 text-sm text-muted-foreground">Ajoutez, modifiez et supprimez vos budgets — les dépenses validées sont comptabilisées (transferts exclus).</p>
           </div>
-          <Button onClick={() => setShowForm(true)}><Plus className="h-4 w-4" aria-hidden /> Nouveau budget</Button>
+          <Button onClick={() => { setEditingBudget(null); setShowForm(true); }}><Plus className="h-4 w-4" aria-hidden /> Nouveau budget</Button>
         </div>
 
         {msg && <div role={msg.ok ? "status" : "alert"} className={`mt-4 rounded-xl border p-3 text-sm ${msg.ok ? "border-success/30 bg-success/10 text-success" : "border-destructive/30 bg-destructive/10 text-destructive"}`}>{msg.text}</div>}
@@ -55,7 +75,7 @@ export default function BudgetsPage() {
         {budgets.length === 0 ? (
           <Card className="mt-6 py-14 text-center">
             <PiggyBank className="mx-auto h-12 w-12 text-primary/60" aria-hidden />
-            <p className="mt-3 text-sm text-muted-foreground">Aucun budget actif pour la période en cours.</p>
+            <p className="mt-3 text-sm text-muted-foreground">Aucun budget pour le moment.</p>
           </Card>
         ) : (
           <div className="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
@@ -75,6 +95,11 @@ export default function BudgetsPage() {
                       <div><dt className="text-muted-foreground">Consommé</dt><dd className="mt-0.5 font-bold tabular">{formatEuro(b.spent ?? 0)}</dd></div>
                       <div><dt className="text-muted-foreground">Reste</dt><dd className={`mt-0.5 font-bold tabular ${(b.remaining ?? 0) < 0 ? "text-negative" : "text-positive"}`}>{formatEuro(b.remaining ?? 0)}</dd></div>
                     </dl>
+                    {/* Actions CRUD */}
+                    <div className="mt-3 flex gap-1.5">
+                      <Button variant="ghost" size="icon" aria-label={`Modifier le budget ${b.category?.name ?? b.name}`} onClick={() => openEdit(b)} className="h-8 w-8 text-muted-foreground hover:text-primary"><Pencil className="h-4 w-4" /></Button>
+                      <Button variant="ghost" size="icon" aria-label={`Supprimer le budget ${b.category?.name ?? b.name}`} onClick={() => setDeleteId(b.id)} className="h-8 w-8 text-muted-foreground hover:text-destructive"><Trash2 className="h-4 w-4" /></Button>
+                    </div>
                   </Card>
                 </motion.div>
               );
@@ -82,26 +107,32 @@ export default function BudgetsPage() {
           </div>
         )}
 
-        {/* Modal création budget */}
-        <Dialog open={showForm} onOpenChange={setShowForm}>
-          <DialogContent title="Nouveau budget" description="Budget global (sans catégorie) ou budgétaire par catégorie.">
-            <form onSubmit={onCreate} className="mt-4 grid gap-4 sm:grid-cols-2">
-              <div><Label htmlFor="b-name">Nom</Label><Input id="b-name" name="name" placeholder="Budget mensuel" /></div>
+        {/* Modal création / modification budget */}
+        <Dialog open={showForm} onOpenChange={(v) => { setShowForm(v); if (!v) setEditingBudget(null); }}>
+          <DialogContent title={editingBudget ? "Modifier le budget" : "Nouveau budget"} description="Budget global (sans catégorie) ou budgétaire par catégorie." className="max-w-xl">
+            <form key={editingBudget?.id ?? "new"} onSubmit={onSubmit} className="mt-4 grid gap-4 sm:grid-cols-2">
+              <div><Label htmlFor="b-name">Nom</Label><Input id="b-name" name="name" defaultValue={editingBudget?.name ?? ""} placeholder="Budget mensuel" /></div>
               <div><Label htmlFor="b-cat">Catégorie</Label>
-                <Select id="b-cat" name="categoryId" defaultValue="">
+                <Select id="b-cat" name="categoryId" defaultValue={editingBudget?.categoryId ?? ""}>
                   <option value="">Budget global</option>
                   {categories.filter((c) => c.type === "EXPENSE").map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
                 </Select>
               </div>
-              <div><Label htmlFor="b-amt">Limite (EUR) *</Label><Input id="b-amt" name="amount" required inputMode="decimal" pattern="^[0-9]+([.,][0-9]{1,2})?$" placeholder="400.00" /></div>
+              <div><Label htmlFor="b-amt">Limite (EUR) *</Label><Input id="b-amt" name="amount" required inputMode="decimal" pattern="^[0-9]+([.,][0-9]{1,2})?$" defaultValue={editingBudget ? String(editingBudget.amount).replace(/\.?0+$/, "") : ""} placeholder="400.00" /></div>
               <div className="grid grid-cols-2 gap-2">
-                <div><Label htmlFor="b-start">Début *</Label><Input id="b-start" name="startDate" type="date" required /></div>
-                <div><Label htmlFor="b-end">Fin *</Label><Input id="b-end" name="endDate" type="date" required /></div>
+                <div><Label htmlFor="b-start">Début *</Label><Input id="b-start" name="startDate" type="date" required defaultValue={dateInput(editingBudget, "startDate")} /></div>
+                <div><Label htmlFor="b-end">Fin *</Label><Input id="b-end" name="endDate" type="date" required defaultValue={dateInput(editingBudget, "endDate")} /></div>
               </div>
-              <Button type="submit" className="sm:col-span-2">Créer le budget</Button>
+              <Button type="submit" className="sm:col-span-2">{editingBudget ? "Enregistrer les modifications" : "Créer le budget"}</Button>
             </form>
           </DialogContent>
         </Dialog>
+
+        {/* Confirmation de suppression */}
+        <ConfirmDialog open={!!deleteId} onOpenChange={(v) => !v && setDeleteId(null)}
+          title="Supprimer ce budget ?" description="Le budget et son suivi seront supprimés. Les transactions existantes ne sont jamais affectées."
+          confirmLabel="Supprimer" onConfirm={onDelete}>
+        </ConfirmDialog>
       </motion.div>
     </AppShell>
   );

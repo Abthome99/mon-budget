@@ -51,6 +51,12 @@ export class AccountsService {
     return this.prisma.account.update({ where: { id: accountId }, data: { archivedAt: new Date() } });
   }
 
+  // Restaurer un compte archivé (réactive l'accès sans perdre d'historique).
+  async restore(userId: string, accountId: string) {
+    await this.getOwned(userId, accountId);
+    return this.prisma.account.update({ where: { id: accountId }, data: { archivedAt: null } });
+  }
+
   // Solde = initial + revenus - dépenses + transferts entrants - sorties (section 8).
   async balance(userId: string, accountId: string) {
     const account = await this.getOwned(userId, accountId);

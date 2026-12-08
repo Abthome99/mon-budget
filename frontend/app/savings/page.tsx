@@ -154,12 +154,12 @@ export default function SavingsPage() {
 
         {/* Modal création / modification objectif */}
         <Dialog open={showGoal} onOpenChange={(v) => { setShowGoal(v); if (!v) setEditingGoal(null); }}>
-          <DialogContent title={editingGoal ? "Modifier l&apos;objectif" : "Nouvel objectif d&apos;épargne"} description="L&apos;objectif est un outil de suivi : il ne crée pas d&apos;argent ni ne modifie vos soldes." className="max-w-xl">
+          <DialogContent title={editingGoal ? "Modifier l'objectif" : "Nouvel objectif d'épargne"} description="L&apos;objectif est un outil de suivi : il ne crée pas d&apos;argent ni ne modifie vos soldes." className="max-w-xl">
             <form key={editingGoal?.id ?? "new"} onSubmit={onSubmitGoal} className="mt-4 grid gap-4 sm:grid-cols-2">
               <div><Label htmlFor="go-name">Nom *</Label><Input id="go-name" name="name" required defaultValue={editingGoal?.name ?? ""} placeholder="Vacances 2027" /></div>
               <div><Label htmlFor="go-target">Montant cible (EUR) *</Label><Input id="go-target" name="target" required inputMode="decimal" pattern="^[0-9]+([.,][0-9]{1,2})?$" defaultValue={editingGoal ? String(editingGoal.targetAmount).replace(/\.?0+$/, "") : ""} placeholder="3000.00" /></div>
               <div className="sm:col-span-2"><Label htmlFor="go-date">Date limite (facultatif)</Label><Input id="go-date" name="targetDate" type="date" defaultValue={dateInput} /></div>
-              <Button type="submit" className="sm:col-span-2">{editingGoal ? "Enregistrer les modifications" : "Créer l&apos;objectif"}</Button>
+              <Button type="submit" className="sm:col-span-2">{editingGoal ? "Enregistrer les modifications" : "Créer une épargne"}</Button>
             </form>
           </DialogContent>
         </Dialog>

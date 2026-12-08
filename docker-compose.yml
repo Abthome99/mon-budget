@@ -1,7 +1,9 @@
 # Mon Budget - infrastructure locale/staging conforme au cahier des charges (sections 12-13).
+# Hardening audit Docker §15 : restart policies, healthchecks, limites de ressources.
 services:
   db:
     image: postgres:16-alpine
+    restart: unless-stopped   # relance auto après crash / reboot VM (§C)
     environment:
       POSTGRES_USER: ${POSTGRES_USER:-monbudget}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?defining POSTGRES_PASSWORD is required}
@@ -13,34 +15,68 @@ services:
       interval: 10s
       timeout: 5s
       retries: 5
-    # Accès réseau restreint : le backend uniquement.
-    ports: []
+    deploy:
+      resources:
+        limits:
+          memory: 512M
+          cpus: "0.50"
+    # Accès réseau restreint : le backend uniquement (aucun port publié).
 
   backend:
     build: ./backend
+    restart: unless-stopped   # relance auto après crash / reboot VM (§C)
     depends_on:
       db:
         condition: service_healthy
     environment:
       DATABASE_URL: postgresql://${POSTGRES_USER:-monbudget}:${POSTGRES_PASSWORD}@db:5432/mon_budget?schema=public
-      JWT_SECRET: ${BACKEND_SECRET:?required}
+      # JWT_SECRET volontairement absent : le code n'en consomme pas (sessions = jetons aléatoires
+      # stockés en base, mots de passe Argon2id). BACKEND_SECRET reste généré par deploy-vm.sh
+      # pour compatibilité mais n'est plus requis par compose.
       NODE_ENV: production
       PORT: 3001
       MAIL_PROVIDER_KEY: ${MAIL_PROVIDER_KEY:-}   # service e-mail (vérification / reset) hors V1 locale
+    healthcheck:
+      # Node 20 a fetch global : on sonde l'API ; toute réponse < 500 = service vivant (401 attendu sans session).
+      test: ["CMD-SHELL", "node -e \"fetch('http://127.0.0.1:3001/api/users/me').then(r=>process.exit(r.status<500?0:1)).catch(()=>process.exit(1))\""]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
     ports:
       - "3001:3001"
+    deploy:
+      resources:
+        limits:
+          memory: 1G
+          cpus: "1.00"
 
   frontend:
     build: ./frontend
-    depends_on: [backend]
+    restart: unless-stopped   # relance auto après crash / reboot VM (§C)
+    depends_on:
+      backend:
+        condition: service_healthy
     environment:
       BACKEND_URL: http://backend:3001
       NEXT_PUBLIC_API_URL: ""   # same-origin via nginx en production
+    healthcheck:
+      test: ["CMD-SHELL", "node -e \"fetch('http://127.0.0.1:3000/').then(r=>process.exit(0)).catch(()=>process.exit(1))\""]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
     ports:
       - "3000:3000"
+    deploy:
+      resources:
+        limits:
+          memory: 512M
+          cpus: "0.50"
 
   nginx:
     image: nginx:1.27-alpine
+    restart: unless-stopped   # relance auto après crash / reboot VM (§C)
     depends_on:
       - backend   # ordre de démarrage (la résolution paresseuse rend l'attente optionnelle)
       - frontend
@@ -52,9 +88,20 @@ services:
     volumes:
       - ${NGINX_CONF:-./nginx/nginx-http.conf}:/etc/nginx/conf.d/default.conf:ro
       - ./nginx/certs:/etc/nginx/certs:ro   # utilisé uniquement en mode HTTPS
+    healthcheck:
+      # Busybox nc est présent dans nginx:alpine ; le port 80 écoute toujours (redirect ou contenu selon mode).
+      test: ["CMD-SHELL", "nc -z 127.0.0.1 80 || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
     ports:
       - "80:80"
       - "443:443"   # HTTPS obligatoire en production (section 9.1)
+    deploy:
+      resources:
+        limits:
+          memory: 256M
+          cpus: "0.25"
 
 volumes:
   pgdata:

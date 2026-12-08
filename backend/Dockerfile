@@ -14,6 +14,9 @@ COPY prisma ./prisma
 COPY tsconfig*.json nest-cli.json ./
 COPY src ./src
 RUN npx prisma generate && npm run build
+# Réduction de la surface d'attaque + taille (§D) : on retire devDependencies et caches,
+# en conservant le CLI prisma (déplacé dans dependencies pour le `db push` du déploiement).
+RUN npm prune --omit=dev && rm -rf /root/.npm /tmp/*
 
 # MÊME base Debian que le builder : les moteurs Prisma téléchargés au build sont glibc,
 # pas musl - indispensable pour la cohérence runtime.

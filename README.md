@@ -113,7 +113,9 @@ Couvre : auth & sessions, comptes & soldes (RG-001→005), transferts nets, cat�
 ```bash
 docker compose up -d --build     # nécessite .env avec POSTGRES_PASSWORD et BACKEND_SECRET
 docker compose logs -f backend
+docker compose ps          # tous les services doivent être Up + (healthy) — healthchecks configurés
 ```
+Sécurité intégrée : images officielles épinglées en majeureure mineure, utilisateurs non-root (`USER node`), aucune capacité `privileged`, secrets via variables d'environnement uniquement, limites mémoire/CPU par service, politiques `restart: unless-stopped`, base PostgreSQL non exposée sur le réseau hôte.
 Note : les images sont `node:20-bookworm-slim` (OpenSSL requis par Prisma) ; nginx résout les upstreams à l'exécution (`resolver 127.0.0.11`) pour ne jamais planter si un service démarre tardivement.
 
 # 🧪 Démarrage en dev local

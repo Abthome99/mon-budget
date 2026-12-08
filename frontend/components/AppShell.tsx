@@ -5,7 +5,7 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { motion, AnimatePresence } from "motion/react";
 import {
-  LayoutDashboard, ArrowLeftRight, Wallet, PiggyBank, UploadCloud, BarChart3,
+  LayoutDashboard, ArrowLeftRight, Wallet, WalletCards, PiggyBank, UploadCloud, BarChart3,
   Settings, Menu, X, LogOut, User as UserIcon, ChevronDown, Sparkles,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -18,6 +18,7 @@ const NAV = [
   { href: "/transactions", label: "Transactions", icon: ArrowLeftRight },
   { href: "/accounts", label: "Mes comptes", icon: Wallet },
   { href: "/budgets", label: "Mes budgets", icon: PiggyBank },
+  { href: "/envelopes", label: "Enveloppes", icon: WalletCards },
   { href: "/savings", label: "Mon épargne", icon: Sparkles },
   { href: "/import", label: "Importations", icon: UploadCloud },
   { href: "/reports", label: "Statistiques", icon: BarChart3 },

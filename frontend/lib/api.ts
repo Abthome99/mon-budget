@@ -83,6 +83,15 @@ export const api = {
   addContribution: (goalId: string, body: any) => request<any>(`/api/savings-goals/${goalId}/contributions`, { method: "POST", body: JSON.stringify(body) }),
   deleteContribution: (goalId: string, contributionId: string) => request<any>(`/api/savings-goals/${goalId}/contributions/${contributionId}`, { method: "DELETE" }),
 
+  // Enveloppes Kakeibo (§A) — état calculé côté serveur (dotation, report, disponible)
+  envelopes: (archived = false) => request<any[]>(`/api/envelopes${archived ? "?archived=1" : ""}`),
+  createEnvelope: (body: any) => request<any>("/api/envelopes", { method: "POST", body: JSON.stringify(body) }),
+  updateEnvelope: (id: string, body: any) => request<any>(`/api/envelopes/${id}`, { method: "PATCH", body: JSON.stringify(body) }),
+  archiveEnvelope: (id: string) => request<any>(`/api/envelopes/${id}`, { method: "DELETE" }),
+  restoreEnvelope: (id: string) => request<any>(`/api/envelopes/${id}/restore`, { method: "POST" }),
+  envelopeMovements: (id: string) => request<any>(`/api/envelopes/${id}`),
+  transferEnvelope: (body: any) => request<any>("/api/envelopes/transfers", { method: "POST", body: JSON.stringify(body) }),
+
   // Statistiques / rapports
   statsOverview: (params: Record<string, string>) => request<any>(`/api/statistics/overview?${new URLSearchParams(params)}`),
   statsEvolution: () => request<any[]>("/api/statistics/evolution"),

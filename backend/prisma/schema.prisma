@@ -45,6 +45,8 @@ model User {
   attachments         Attachment[]
   auditLogs           AuditLog[]
   sessions            Session[]
+  envelopes           Envelope[]        // Kakeibo §A — enveloppes budgétaires
+  envelopeTransfers   EnvelopeTransfer[] // transferts entre enveloppes
 
   @@map("users")
 }
@@ -150,6 +152,7 @@ model Transaction {
   accountId       String            @map("account_id") @db.Uuid
   destinationAccountId String?      @map("destination_account_id") @db.Uuid // obligatoire pour TRANSFER
   categoryId      String?           @map("category_id") @db.Uuid
+  envelopeId      String?           @map("envelope_id") @db.Uuid // affectation Kakeibo (§A) — facultatif, cumulable avec category
   importBatchId   String?           @map("import_batch_id") @db.Uuid
   type            TransactionType
   amount          Decimal           @db.Decimal(15, 2) // strictement positif (contrainte ci-dessous)
@@ -170,6 +173,7 @@ model Transaction {
   account           Account           @relation("TxSourceAccount", fields: [accountId], references: [id])
   destinationAccount Account?         @relation("TxTargetAccount", fields: [destinationAccountId], references: [id])
   category          Category?         @relation(fields: [categoryId], references: [id])
+  envelope          Envelope?         @relation(fields: [envelopeId], references: [id])
   importBatch       ImportBatch?      @relation(fields: [importBatchId], references: [id])
   attachments       Attachment[]
 
@@ -289,10 +293,66 @@ model ImportBatch {
 enum NotificationType {
   BUDGET_WARNING      // seuil 80 %
   BUDGET_EXCEEDED     // seuil 100 %
+  ENVELOPE_WARNING    // enveloppe ≥ 80 % consommée
+  ENVELOPE_EXCEEDED   // enveloppe dépassée
   DUPLICATE_FOUND
   IMPORT_FINISHED
   SAVINGS_COMPLETED
   SYSTEM
+}
+
+// ============================================================
+// KAKEIBO (spec §A) — Enveloppes budgétaires
+// Design sans état mutable : les soldes sont TOUJOURS dérivés des
+// transactions validées + transferts d'enveloppe (source unique de vérité,
+// aucune double comptabilisation — spec §K).
+// ============================================================
+enum EnvelopePeriodType {
+  MONTHLY   // mois calendaire
+  WEEKLY    // semaine ISO (lundi → dimanche)
+  ANNUAL    // année calendaire
+}
+
+model Envelope {
+  id          String              @id @default(uuid()) @db.Uuid
+  userId      String              @map("user_id") @db.Uuid
+  name        String              @db.VarChar(100)
+  icon        String              @default("wallet") // lucide-react (ex. ShoppingCart, Home…)
+  color       String              @default("#6366f1")
+  periodType  EnvelopePeriodType  @default(MONTHLY)
+  amount      Decimal             @db.Decimal(15, 2) // dotation par période (> 0)
+  carryOver   Boolean             @default(true)  // report du non-dépensé de la période précédente
+  targetDate  DateTime?           @map("target_date") @db.Date // date limite optionnelle (ex. fin d'année budget)
+  archivedAt  DateTime?           @map("archived_at")
+  createdAt   DateTime            @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt   DateTime            @updatedAt     @map("updated_at") @db.Timestamptz
+
+  user          User                 @relation(fields: [userId], references: [id], onDelete: Cascade)
+  transactions  Transaction[]
+  transfersOut EnvelopeTransfer[]    @relation("EnvelopeSource")
+  transfersIn   EnvelopeTransfer[]    @relation("EnvelopeTarget")
+
+  @@index([userId])
+  @@map("envelopes")
+}
+
+// Transfert manuel entre deux enveloppes (affecte les soldes disponibles dérivés).
+model EnvelopeTransfer {
+  id           String     @id @default(uuid()) @db.Uuid
+  userId       String     @map("user_id") @db.Uuid
+  sourceId     String     @map("source_id") @db.Uuid
+  targetId     String     @map("target_id") @db.Uuid
+  amount       Decimal    @db.Decimal(15, 2)
+  transferDate DateTime   @map("transfer_date") @db.Date // date civile (aucun décalage TZ — RG dates)
+  note         String?    @db.Text
+  createdAt    DateTime   @default(now()) @map("created_at") @db.Timestamptz
+
+  user     User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  source   Envelope   @relation("EnvelopeSource", fields: [sourceId], references: [id])
+  target   Envelope   @relation("EnvelopeTarget", fields: [targetId], references: [id])
+
+  @@index([userId])
+  @@map("envelope_transfers")
 }
 
 model Notification {

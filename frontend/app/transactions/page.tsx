@@ -19,6 +19,7 @@ export default function TransactionsPage() {
   const [data, setData] = useState<any>(null);
   const [accounts, setAccounts] = useState<any[]>([]);
   const [categories, setCategories] = useState<any[]>([]);
+  const [envelopes, setEnvelopes] = useState<any[]>([]); // enveloppes Kakeibo (§A)
   const [filters, setFilters] = useState<Record<string, string>>({ limit: "50", page: "1" });
   const [showForm, setShowForm] = useState(false);
   const [editingTx, setEditingTx] = useState<any | null>(null); // transaction en cours de modification
@@ -26,7 +27,11 @@ export default function TransactionsPage() {
   const [deleteId, setDeleteId] = useState<string | null>(null);
   const [msg, setMsg] = useState<{ type: "ok" | "err"; text: string } | null>(null);
 
-  useEffect(() => { api.accounts().then(setAccounts).catch(() => {}); api.categories().then(setCategories).catch(() => {}); }, []);
+  useEffect(() => {
+    api.accounts().then(setAccounts).catch(() => {});
+    api.categories().then(setCategories).catch(() => {});
+    api.envelopes().then(setEnvelopes).catch(() => {}); // enveloppes Kakeibo
+  }, []);
   useEffect(() => { load(); }, [filters]);
 
   async function load() {
@@ -44,6 +49,7 @@ export default function TransactionsPage() {
     const payload: any = {
       type: fd.get("type"), amount: String(fd.get("amount")).replace(",", "."), accountId: fd.get("accountId"),
       categoryId: (fd.get("categoryId") as string) || undefined,
+      envelopeId: (fd.get("envelopeId") as string) || undefined, // enveloppe Kakeibo (§A)
       destinationAccountId: fd.get("type") === "TRANSFER" ? ((fd.get("destinationAccountId") as string) || undefined) : undefined,
       transactionDate: fd.get("transactionDate") as string,
       description: (fd.get("description") as string) || undefined,
@@ -109,19 +115,20 @@ export default function TransactionsPage() {
             <Table>
               <TableHeader>
                 <TableRow>
-                  <TableHead>Date</TableHead><TableHead>Libellé</TableHead><TableHead>Catégorie</TableHead>
+                  <TableHead>Date</TableHead><TableHead>Libellé</TableHead><TableHead>Catégorie</TableHead><TableHead>Enveloppe</TableHead>
                   <TableHead>Compte</TableHead><TableHead>Type</TableHead><TableHead className="text-right">Montant</TableHead><TableHead className="text-right">Actions</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
                 {items.length === 0 && (
-                  <TableRow><TableCell colSpan={7} className="py-10 text-center text-sm text-muted-foreground">Aucune transaction ne correspond à vos filtres.</TableCell></TableRow>
+                  <TableRow><TableCell colSpan={8} className="py-10 text-center text-sm text-muted-foreground">Aucune transaction ne correspond à vos filtres.</TableCell></TableRow>
                 )}
                 {items.map((t: any) => (
                   <motion.tr key={t.id} initial={{ opacity: 0 }} animate={{ opacity: 1 }} className="border-b border-border/50 last:border-0 hover:bg-accent/40 transition-colors">
                     <TableCell className="whitespace-nowrap text-muted-foreground">{formatDateFR(t.transactionDate)}</TableCell>
                     <TableCell className="max-w-[220px] truncate font-medium" title={t.description ?? ""}>{t.description ?? "—"}</TableCell>
                     <TableCell className="text-muted-foreground">{t.category?.name ?? "—"}</TableCell>
+                    <TableCell className="max-w-[140px] truncate text-muted-foreground" title={t.envelope?.name ?? ""}>{t.envelope?.name ?? "—"}</TableCell>
                     <TableCell className="text-muted-foreground">{t.account?.name ?? "—"}</TableCell>
                     <TableCell>
                       <span className="inline-flex items-center gap-1.5">
@@ -195,6 +202,12 @@ export default function TransactionsPage() {
                 <Select id="tx-cat" name="categoryId" defaultValue={editingTx?.categoryId ?? ""}>
                   <option value="">— aucune —</option>
                   {categories.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+                </Select>
+              </div>
+              <div className="sm:col-span-2"><Label htmlFor="tx-env">Enveloppe (Kakeibo, facultatif)</Label>
+                <Select id="tx-env" name="envelopeId" defaultValue={editingTx?.envelopeId ?? ""}>
+                  <option value="">— aucune —</option>
+                  {envelopes.map((e) => <option key={e.id} value={e.id}>{e.name}</option>)}
                 </Select>
               </div>
               <div className="sm:col-span-2"><Label htmlFor="tx-desc">Libellé</Label><Input id="tx-desc" name="description" defaultValue={editingTx?.description ?? ""} placeholder="Ex. Courses Carrefour" /></div>

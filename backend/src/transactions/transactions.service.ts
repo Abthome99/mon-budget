@@ -10,12 +10,16 @@ export class TransactionsService {
   constructor(private readonly prisma: PrismaService) {}
 
   // Vérifie existence + propriété ; jamais de fuite par ID d'un autre utilisateur.
-  private async assertOwned(userId: string, accountId: string, categoryId?: string | null) {
+  private async assertOwned(userId: string, accountId: string, categoryId?: string | null, envelopeId?: string | null) {
     const account = await this.prisma.account.findFirst({ where: { id: accountId, userId } });
     if (!account) throw new NotFoundException('Compte introuvable ou accès refusé.');
     if (categoryId) {
       const category = await this.prisma.category.findFirst({ where: { id: categoryId, userId } });
       if (!category) throw new NotFoundException('Catégorie introuvable ou accès refusé.');
+    }
+    if (envelopeId) {
+      const envelope = await this.prisma.envelope.findFirst({ where: { id: envelopeId, userId } });
+      if (!envelope) throw new NotFoundException('Enveloppe introuvable ou accès refusé.');
     }
   }
 
@@ -40,7 +44,7 @@ export class TransactionsService {
         orderBy: [{ transactionDate: 'desc' }, { createdAt: 'desc' }],
         skip: (page - 1) * limit,
         take: limit,
-        include: { account: true, category: true },
+        include: { account: true, category: true, envelope: true },
       }),
       this.prisma.transaction.count({ where }),
     ]);
@@ -49,7 +53,7 @@ export class TransactionsService {
   }
 
   async create(userId: string, dto: CreateTransactionDto) {
-    await this.assertOwned(userId, dto.accountId, dto.categoryId);
+    await this.assertOwned(userId, dto.accountId, dto.categoryId, dto.envelopeId);
 
     if (dto.type === TransactionType.TRANSFER) {
       if (!dto.destinationAccountId) throw new BadRequestException('destinationAccountId est obligatoire pour un transfert.');
@@ -70,6 +74,7 @@ export class TransactionsService {
         accountId: dto.accountId,
         destinationAccountId: dto.type === TransactionType.TRANSFER ? dto.destinationAccountId : null,
         categoryId: dto.categoryId ?? null,
+        envelopeId: dto.envelopeId ?? null,
         transactionDate: new Date(dto.transactionDate),
         valueDate: dto.valueDate ? new Date(dto.valueDate) : null,
         description: dto.description ?? null,
@@ -87,7 +92,7 @@ export class TransactionsService {
   async update(userId: string, id: string, dto: UpdateTransactionDto) {
     const existing = await this.prisma.transaction.findFirst({ where: { id, userId } });
     if (!existing) throw new NotFoundException('Transaction introuvable ou accès refusé.');
-    if (dto.accountId || dto.categoryId) await this.assertOwned(userId, dto.accountId ?? existing.accountId, dto.categoryId);
+    if (dto.accountId || dto.categoryId || dto.envelopeId) await this.assertOwned(userId, dto.accountId ?? existing.accountId, dto.categoryId, dto.envelopeId);
 
     const updated = await this.prisma.transaction.update({
       where: { id },

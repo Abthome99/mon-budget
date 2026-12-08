@@ -18,6 +18,7 @@ export class CreateTransactionDto {
   @IsOptional() @IsUUID() destinationAccountId?: string;
 
   @IsOptional() @IsUUID() categoryId?: string;
+  @IsOptional() @IsUUID() envelopeId?: string; // enveloppe Kakeibo (§A) — facultative, cumulable avec catégorie
 
   @ApiProperty({ example: '2026-12-02' })
   @IsISO8601() transactionDate: string;
@@ -34,6 +35,7 @@ export class UpdateTransactionDto {
   @IsOptional() @IsUUID() accountId?: string;
   @IsOptional() @IsUUID() destinationAccountId?: string;
   @IsOptional() @IsUUID() categoryId?: string;
+  @IsOptional() @IsUUID() envelopeId?: string; // enveloppe Kakeibo (§A) — facultative, cumulable avec catégorie
   @IsOptional() @IsISO8601() transactionDate?: string;
   @IsOptional() @IsISO8601() valueDate?: string;
   @IsOptional() @IsString() @MaxLength(255) description?: string;
@@ -45,6 +47,7 @@ export class QueryTransactionsDto {
   @IsOptional() @IsISO8601() endDate?: string;
   @IsOptional() @IsUUID() accountId?: string;
   @IsOptional() @IsUUID() categoryId?: string;
+  @IsOptional() @IsUUID() envelopeId?: string; // enveloppe Kakeibo (§A) — facultative, cumulable avec catégorie
   @IsOptional() @IsEnum(TransactionType) type?: TransactionType;
   @IsOptional() @IsString() search?: string;
   @IsOptional() @IsString() page = '1';

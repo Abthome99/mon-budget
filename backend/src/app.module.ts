@@ -9,6 +9,7 @@ import { BudgetsModule } from './budgets/budgets.module';
 import { ImportsModule } from './imports/imports.module';
 import { SavingsModule } from './savings/savings.module';
 import { EnvelopesModule } from './envelopes/envelopes.module'; // Kakeibo §A
+import { RecurringModule } from './recurring/recurring.module'; // Firefly III 16.1 — transactions récurrentes
 import { StatisticsModule } from './statistics/statistics.module';
 import { ReportsModule } from './reports/reports.module';
 import { NotificationsModule } from './notifications/notifications.module';
@@ -26,6 +27,7 @@ import { PrismaModule } from './prisma/prisma.module';
     ImportsModule,
     SavingsModule,
     EnvelopesModule,
+    RecurringModule,
     StatisticsModule,
     ReportsModule,
     NotificationsModule,

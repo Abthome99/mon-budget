@@ -1,6 +1,6 @@
 /** @type {import('next').NextConfig} */
 const nextConfig = {
-  // Mode standalone : requis par le Dockerfile frontend (server.js sans npm)
+  // Mode standalone : utilisé par le service systemd mon-budget-frontend (server.js, node direct, sans npm start)
   output: 'standalone',
   // API backend injectée via variable d'environnement en build/runtime
   async rewrites() {

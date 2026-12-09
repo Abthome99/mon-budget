@@ -15,6 +15,6 @@ else
 fi
 
 # Restauration dans PostgreSQL (arrêter le backend avant).
-gunzip -c "$TMP" | PGPASSWORD="${POSTGRES_PASSWORD}" psql -h "${DB_HOST:-db}" -U "${POSTGRES_USER:-monbudget}" mon_budget
+gunzip -c "$TMP" | PGPASSWORD="${POSTGRES_PASSWORD:-}" psql -h "${DB_HOST:-localhost}" -U "${POSTGRES_USER:-monbudget}" mon_budget
 
 echo "Restauration terminée. Vérifiez la cohérence des données puis redémarrez le backend."

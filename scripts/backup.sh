@@ -9,7 +9,8 @@ STAMP=$(date +%Y%m%d-%H%M%S)
 mkdir -p "$BACKUP_DIR"
 
 # Dump PostgreSQL (montants, sessions, imports).
-PGPASSWORD="${POSTGRES_PASSWORD}" pg_dump -h "${DB_HOST:-db}" -U "${POSTGRES_USER:-monbudget}" mon_budget | gzip > "$BACKUP_DIR/db-$STAMP.sql.gz"
+# Déploiement natif : socket local par défaut (pg_dump via peer/trust) ; DB_HOST peut être surchargé.
+PGPASSWORD="${POSTGRES_PASSWORD:-}" pg_dump -h "${DB_HOST:-localhost}" -U "${POSTGRES_USER:-monbudget}" mon_budget | gzip > "$BACKUP_DIR/db-$STAMP.sql.gz"
 
 # Chiffrement si GPG est disponible ; sinon alerte et arrêt (pas de backup non chiffré en production).
 if command -v gpg >/dev/null; then

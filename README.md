@@ -10,7 +10,7 @@ Langue : français · Devise : EUR · Utilisateurs : particuliers (espace privé
 | Backend | NestJS · API REST · Swagger/OpenAPI |
 | Données | PostgreSQL 16+ · Prisma ORM 5.22 |
 | Sécurité | Argon2id · cookies HttpOnly + SameSite=Lax · isolation par utilisateur (RG-010) |
-| Infra | **Déploiement natif Debian/Ubuntu : systemd + nginx** · Docker Compose en option |
+| Infra | **Déploiement natif Debian/Ubuntu : systemd + PostgreSQL local + nginx (reverse proxy)** |
 
 ## Interface (UI FinTech)
 - **Design system** : tokens CSS variables clair/sombre (`app/globals.css`), composants réutilisables dans `components/ui/` (button, card, input, badge, progress, table, dialog), helper `cn()` (clsx + tailwind-merge).
@@ -32,11 +32,17 @@ Langue : français · Devise : EUR · Utilisateurs : particuliers (espace privé
 - Statistiques (taux d'épargne, évolution mensuelle), rapports JSON + **PDF**, exports CSV/PDF
 - Montants `NUMERIC(15,2)` partout — jamais de flottant binaire
 
+## Fonctionnalités additionnelles (post-V1)
+- **Enveloppes budgétaires Kakeibo (§A)** : dotation par période (mensuelle/hébdo/annuelle), report automatique du non-dépensé, transferts inter-enveloppes, alertes idempotentes — cumulables avec les catégories sans double comptabilisation.
+- **CRUD complet style Firefly III** : modification et suppression de toutes les entités saisies manuellement (transactions, comptes, budgets, épargne) avec recalcul des soldes/budgets après chaque opération.
+- **Transactions récurrentes (§16.1 — compatible Firefly III)** : 6 fréquences (quotidienne → annuelle), rattrapage automatique des échéances échues, génération idempotente garantie par contrainte unique `source+date`, clamp en fin de mois sans dérive du jour d'ancrage. Exposées via l'API REST (`/api/recurring`, voir Swagger) ; logique métier testée unitairement (15 tests).
+- Compatibilité **Firefly III** : le module récurrents reprend les règles métier du projet Firefly III (documentation officielle analysée), sans réécrire l'interface — notre identité visuelle FinTech est conservée.
+
 Hors périmètre V1 : Open Banking, IA, app mobile native, extraction PDF.
 
 ---
 
-# 🚀 Installation (recommandé : Debian / Ubuntu, sans Docker)
+# 🚀 Installation (Debian / Ubuntu — déploiement natif systemd)
 
 ## Prérequis
 - Debian 12+ ou Ubuntu 22.04+ (root/sudo), accès internet
@@ -109,18 +115,9 @@ Couvre : auth & sessions, comptes & soldes (RG-001→005), transferts nets, cat�
 
 ---
 
-# 🐳 Option Docker (alternative)
-```bash
-docker compose up -d --build     # nécessite .env avec POSTGRES_PASSWORD et BACKEND_SECRET
-docker compose logs -f backend
-docker compose ps          # tous les services doivent être Up + (healthy) — healthchecks configurés
-```
-Sécurité intégrée : images officielles épinglées en majeureure mineure, utilisateurs non-root (`USER node`), aucune capacité `privileged`, secrets via variables d'environnement uniquement, limites mémoire/CPU par service, politiques `restart: unless-stopped`, base PostgreSQL non exposée sur le réseau hôte.
-Note : les images sont `node:20-bookworm-slim` (OpenSSL requis par Prisma) ; nginx résout les upstreams à l'exécution (`resolver 127.0.0.11`) pour ne jamais planter si un service démarre tardivement.
-
 # 🧪 Démarrage en dev local
 ```bash
-# Base : PostgreSQL local ou `docker compose up -d db`
+# Base : PostgreSQL local (installation standard Debian/Ubuntu)
 cd backend
 cp .env.example .env            # DATABASE_URL, PORT...
 npm install && npx prisma db push && npm run start:dev   # API : http://localhost:3001/api (+ /api/docs)
@@ -143,13 +140,13 @@ Règles clés :
 
 ## Sauvegarde & restauration (REC-13)
 ```bash
-# Native : dump + restauration via pg_dump/pg_restore (cron quotidien recommandé)
+# Dump + restauration via pg_dump/pg_restore (cron quotidien recommandé)
 sudo -u postgres pg_dump mon_budget | gzip > backup-$(date +%F).sql.gz
 sudo -u postgres psql -U postgres mon_budget < backup-2026-12-06.sql.gz
 
-# Docker : scripts dédiés
-./scripts/backup.sh            # chiffré (gpg) + rétention 30 jours
-bash scripts/restore.sh <fichier.sql.gz>
+# Scripts dédiés : chiffré (gpg) + rétention 30 jours — DB_HOST/DB_USER/POSTGRES_PASSWORD surchargeables
+./scripts/backup.sh            # → /var/backups/mon-budget/db-*.sql.gz[.gpg]
+bash scripts/restore.sh <fichier.sql.gz>   # arrêter le backend avant de restaurer
 ```
 
 ## Sécurité (§9 du cahier des charges)
@@ -163,19 +160,17 @@ bash scripts/restore.sh <fichier.sql.gz>
 ```
 mon-budget/
 ├── backend/                  NestJS + Prisma (auth, accounts, transactions, categories,
-│                             budgets, imports, savings, statistics, reports, notifications)
-│   ├── prisma/schema.prisma  modèle PostgreSQL complet (12 tables, index, UUID)
+│                             budgets, imports, savings, statistics, reports, notifications,
+│                             envelopes Kakeibo, recurring Transactions récurrentes)
+│   ├── prisma/schema.prisma  modèle PostgreSQL complet (15 tables, index, UUID)
 │   └── scripts/create-admin.ts
 ├── frontend/                 Next.js App Router (login, register, dashboard, transactions,
-│                             accounts, budgets, savings, import, reports, settings)
-├── nginx/                    nginx.conf (HTTPS prod) + nginx-http.conf (HTTP interne)
+│                             accounts, budgets, envelopes, savings, import, reports, settings)
 ├── scripts/
-│   ├── deploy-native.sh      ⭐ installation Debian/Ubuntu clé en main
+│   ├── deploy-native.sh      ⭐ installation Debian/Ubuntu clé en main (systemd + nginx)
 │   ├── create-admin.sh       compte admin + mot de passe généré
 │   ├── e2e-test.sh           recette API complète (66 tests)
-│   ├── backup.sh / restore.sh
-│   └── deploy-vm.sh          variante Docker
-├── docker-compose.yml        backend + frontend + PostgreSQL + nginx
+│   └── backup.sh / restore.sh  sauvegardes chiffrées + rétention 30 jours
 └── README.md
 ```
 

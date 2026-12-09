@@ -12,7 +12,7 @@ BACKEND_DIR="$APP_DIR/backend"
 
 cd "$BACKEND_DIR"
 if [ ! -f .env ]; then
-  echo "ERREUR : backend/.env introuvable — lancez d'abord le déploiement (deploy-native.sh ou docker compose)." >&2
+  echo "ERREUR : backend/.env introuvable — lancez d'abord le déploiement (deploy-native.sh)." >&2
   exit 1
 fi
 

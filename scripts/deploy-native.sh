@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # =====================================================================
-# Mon Budget - Déploiement NATIF (sans Docker) pour Debian/Ubuntu
+# Mon Budget - Déploiement natif systemd + nginx pour Debian/Ubuntu
 #
 # Installera/configurera : Node.js 20 LTS, PostgreSQL, backend NestJS,
 # frontend Next.js (mode standalone) et nginx (reverse proxy port 80).

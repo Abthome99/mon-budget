@@ -97,13 +97,38 @@ journalctl -u mon-budget-backend -f                         # logs API en direct
 sudo systemctl restart mon-budget-backend                   # redémarrer l'API
 ```
 
-## Mettre à jour le projet
+## Mettre à jour le projet (manuel)
 ```bash
 cd mon-budget && git pull
 cd backend && npm install --no-audit --no-fund && npx prisma generate && npm run build
 sudo systemctl restart mon-budget-backend
 # Frontend si des pages ont changé : cd ../frontend && npm install && npm run build && sudo systemctl restart mon-budget-frontend
 ```
+
+## 🤖 Mise à jour automatique (recommandé)
+La VM peut vérifier GitHub **toute seule** toutes les X minutes et se mettre à jour sans intervention :
+```bash
+git pull                                   # d'abord récupérer les nouveaux scripts
+sudo bash scripts/install-auto-update.sh 15   # timer toutes les 15 min (ou 60 pour hourly)
+```
+Que fait l'auto-update (`scripts/auto-update.sh`) à chaque cycle :
+1. `git fetch` → compare au local ; si rien de nouveau : ne fait rien
+2. **Sauvegarde PostgreSQL avant toute modification** (`/var/backups/mon-budget/pre-update-*.sql.gz`)
+3. Pull + `npm ci/install` + `prisma generate` + `prisma db push` (additif, non destructif) + builds backend/frontend
+4. Redémarrage systemd + vérification de l'état
+5. En cas d'échec à n'importe quelle étape : **l'ancienne version continue de tourner** (la prod n'est jamais cassée)
+
+```bash
+systemctl status mon-budget-auto-update.timer        # état du timer
+journalctl -u mon-budget-auto-update.service -n 50    # derniers cycles
+tail -f /var/log/mon-budget-auto-update.log           # log fichier
+sudo touch /tmp/mon-budget-manual-hold                # pause temporaire (rm -f pour reprendre)
+sudo systemctl disable --now mon-budget-auto-update.timer   # désactivation complète
+```
+> Note : le dépôt GitHub étant **public**, la VM lit les commits sans authentification. Si vous le rendez privé, ajoutez un token de lecture dans `/etc/mon-budget/auto-update.env` via `git config` (`url."https://x-access-token:TOKEN@github.com/.../.insteadOf https://github.com/..."`).
+
+## ✅ CI GitHub Actions (automatique)
+Chaque push sur `main` déclenche `.github/workflows/ci.yml` : tests backend complets (`npm test`) + typecheck frontend. Un push qui casse les tests est visible immédiatement dans l'onglet Actions du dépôt.
 
 ## Recette fonctionnelle automatique (66 vérifications)
 Après installation ou mise à jour, validez toute l'API d'un coup :
@@ -170,7 +195,10 @@ mon-budget/
 │   ├── deploy-native.sh      ⭐ installation Debian/Ubuntu clé en main (systemd + nginx)
 │   ├── create-admin.sh       compte admin + mot de passe généré
 │   ├── e2e-test.sh           recette API complète (66 tests)
+│   ├── auto-update.sh        🤖 mise à jour auto depuis GitHub (systemd timer)
+│   ├── install-auto-update.sh installe le service + timer de l'auto-update
 │   └── backup.sh / restore.sh  sauvegardes chiffrées + rétention 30 jours
+├── .github/workflows/ci.yml  CI GitHub Actions (tests backend + typecheck frontend)
 └── README.md
 ```
 
